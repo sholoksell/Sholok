@@ -307,7 +307,7 @@ export default function Shipping() {
         setAssignments(Array.isArray(aRes.data) ? aRes.data : []);
         const overrides: Array<{ key: string; division?: string; district?: string; area?: string; status: string; isCustom: boolean }> = Array.isArray(oRes.data) ? oRes.data : [];
         setStatuses(overrides.filter(r => r.status === 'Disable').map(r => ({ key: r.key, status: 'Disable' as const })));
-        setCustomAreas(overrides.filter(r => r.isCustom).map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
+        setCustomAreas(overrides.filter(r => r.isCustom && r.status !== "Disable").map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
         setRenameOverrides(overrides.filter(r => !r.isCustom && r.status !== 'Disable').map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
       } catch {
         toast.error('Failed to load delivery data');
@@ -544,7 +544,7 @@ export default function Shipping() {
               ]);
               const overrides: Array<{ key: string; division?: string; district?: string; area?: string; status: string; isCustom: boolean }> = Array.isArray(oRes.data) ? oRes.data : [];
               setStatuses(overrides.filter(r => r.status === 'Disable').map(r => ({ key: r.key, status: 'Disable' as const })));
-              setCustomAreas(overrides.filter(r => r.isCustom).map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
+              setCustomAreas(overrides.filter(r => r.isCustom && r.status !== "Disable").map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
               setRenameOverrides(overrides.filter(r => !r.isCustom && r.status !== 'Disable').map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
               setAssignments(Array.isArray(aRes.data) ? aRes.data : []);
               setDivisionModal(null);
@@ -570,7 +570,7 @@ export default function Shipping() {
               ]);
               const overrides: Array<{ key: string; division?: string; district?: string; area?: string; area_name?: string; status: string; isCustom: boolean }> = Array.isArray(oRes.data) ? oRes.data : [];
               setStatuses(overrides.filter(r => r.status === 'Disable').map(r => ({ key: r.key, status: 'Disable' as const })));
-              setCustomAreas(overrides.filter(r => r.isCustom).map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
+              setCustomAreas(overrides.filter(r => r.isCustom && r.status !== "Disable").map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
               setRenameOverrides(overrides.filter(r => !r.isCustom && r.status !== 'Disable').map(r => ({ key: r.key, division: r.division || '', district: r.district || '', area: r.area_name || r.area || '' })));
               setAssignments(Array.isArray(aRes.data) ? aRes.data : []);
               setDistrictModal(null);
