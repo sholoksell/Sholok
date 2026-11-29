@@ -287,6 +287,7 @@ export default function Shipping() {
     for (const g of groups) if (g.store && g.store !== 'Default') stores.add(g.store);
     return Array.from(stores).sort();
   }, [groups]);
+  const [initGroupId, setInitGroupId] = useState('');
 
   const [switchGroupModal, setSwitchGroupModal] = useState<{ assignment: Assignment } | null>(null);
 
@@ -440,7 +441,7 @@ export default function Shipping() {
               updateGroups(next);
               toast.success('Rate group deleted');
             }}
-            onViewAssignments={() => setSection('assign')}
+            onViewAssignments={(gid?) => { setInitGroupId(gid || ''); setSection('assign'); }}
           />
         )}
         {section === 'assign' && (
@@ -448,6 +449,7 @@ export default function Shipping() {
             allEntries={allEntries} groups={groups} assignments={assignments}
             statuses={statuses} updateAssignments={updateAssignments}
             storeOptions={storeOptions}
+            defaultGroupId={initGroupId}
             onSwitchGroup={(a) => setSwitchGroupModal({ assignment: a })}
           />
         )}
@@ -1085,7 +1087,7 @@ function GroupsSection({ groups, updateGroups, assignments, onAdd, onEdit, onDel
   groups: RateGroup[]; updateGroups: (g: RateGroup[]) => void;
   assignments: Assignment[];
   onAdd: () => void; onEdit: (g: RateGroup) => void; onDelete: (id: string) => void;
-  onViewAssignments: () => void;
+  onViewAssignments: (groupId?: string) => void;
 }) {
   const pct = Math.round((groups.length / MAX_RATE_GROUPS) * 100);
   const remaining = MAX_RATE_GROUPS - groups.length;
@@ -1220,7 +1222,7 @@ function GroupsSection({ groups, updateGroups, assignments, onAdd, onEdit, onDel
                       <span style={{ fontSize: 12, color: C.mutedFg }}>{assignedCount} assigned area{assignedCount !== 1 ? 's' : ''}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <button className="dm-btn-ghost" style={{ fontSize: 12, padding: '3px 8px', color: C.primary, fontWeight: 500 }} onClick={onViewAssignments}>
+                      <button className="dm-btn-ghost" style={{ fontSize: 12, padding: '3px 8px', color: C.primary, fontWeight: 500 }} onClick={() => onViewAssignments(g.id)}>
                         View assignments
                       </button>
                       <button
@@ -1256,19 +1258,25 @@ function GroupsSection({ groups, updateGroups, assignments, onAdd, onEdit, onDel
 }
 
 // ── Assign Section ─────────────────────────────────────────────────────────────
-function AssignSection({ allEntries, groups, assignments, statuses, updateAssignments, storeOptions, onSwitchGroup }: {
+function AssignSection({ allEntries, groups, assignments, statuses, updateAssignments, storeOptions, defaultGroupId, onSwitchGroup }: {
   allEntries: AreaEntry[]; groups: RateGroup[]; assignments: Assignment[];
   statuses: AreaStatus[];
   updateAssignments: (a: Assignment[]) => void;
   storeOptions?: string[];
+  defaultGroupId?: string;
   onSwitchGroup: (a: Assignment) => void;
 }) {
-  const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [selectedGroupId, setSelectedGroupId] = useState(defaultGroupId || '');
   const [filterDiv, setFilterDiv] = useState('');
   const [filterGeoDivision, setFilterGeoDivision] = useState('');
   const [filterDist, setFilterDist] = useState('');
   const [search, setSearch] = useState('');
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [viewMode, setViewMode] = useState<'available' | 'assigned'>('available');
+
+  useEffect(() => {
+    if (defaultGroupId) { setSelectedGroupId(defaultGroupId); setViewMode('assigned'); }
+  }, [defaultGroupId]);
 
   const dynamicDistricts = useMemo(() => {
     const map: Record<string, string[]> = {};
@@ -1294,6 +1302,10 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
     return allEntries.filter(e => {
       const enabled = !(statuses.find(s => s.key === e.key)?.status === 'Disable');
       if (!enabled) return false;
+      if (viewMode === 'assigned') {
+        const existing = assignments.find(a => (a.areaId || a.key) === e.key);
+        if (!existing || existing.groupId !== selectedGroupId) return false;
+      }
       if (filterGeoDivision && e.division !== filterGeoDivision) return false;
       if (filterDist && e.district !== filterDist) return false;
       if (search) {
@@ -1302,7 +1314,7 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
       }
       return true;
     });
-  }, [allEntries, statuses, filterGeoDivision, filterDist, search]);
+  }, [allEntries, statuses, filterGeoDivision, filterDist, search, assignments, selectedGroupId, viewMode]);
 
   // "unassigned" = not in any group at all
   const unassignedInView = viewList.filter(e => !assignedMap[e.key]);
@@ -1338,6 +1350,7 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
       ...toAdd,
     ]);
     clearSel();
+    toast.success(`${toAdd.length} Delivery Area${toAdd.length !== 1 ? 's' : ''} assigned successfully to ${grp.name}`);
   };
 
   const unassignArea = (key: string) => {
@@ -1410,11 +1423,27 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
         </div>
       </div>
 
+      {/* View mode tabs */}
+      {selectedGroupId && (
+        <div style={{ padding: '0 24px 8px', display: 'flex', gap: 8 }}>
+          <button
+            onClick={() => setViewMode('available')}
+            style={{ padding: '5px 14px', borderRadius: 6, border: `1px solid ${viewMode === 'available' ? C.primary : C.border}`, background: viewMode === 'available' ? C.primary : 'transparent', color: viewMode === 'available' ? '#fff' : C.mutedFg, fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>
+            All areas
+          </button>
+          <button
+            onClick={() => setViewMode('assigned')}
+            style={{ padding: '5px 14px', borderRadius: 6, border: `1px solid ${viewMode === 'assigned' ? C.primary : C.border}`, background: viewMode === 'assigned' ? C.primary : 'transparent', color: viewMode === 'assigned' ? '#fff' : C.mutedFg, fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>
+            Assigned to this group ({assignments.filter(a => a.groupId === selectedGroupId).length})
+          </button>
+        </div>
+      )}
+
       {/* Grid header */}
       <div style={{ padding: '0 24px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <div style={{ fontWeight: 600, fontSize: 14, color: C.fg }}>Available delivery areas</div>
-          <div style={{ fontSize: 12, color: C.mutedFg }}>{unassignedInView.length} unassigned and enabled in this view</div>
+          <div style={{ fontWeight: 600, fontSize: 14, color: C.fg }}>{viewMode === 'assigned' ? 'Areas assigned to this group' : 'Available delivery areas'}</div>
+          <div style={{ fontSize: 12, color: C.mutedFg }}>{viewMode === 'assigned' ? `${viewList.length} area${viewList.length !== 1 ? 's' : ''} assigned` : `${unassignedInView.length} unassigned and enabled in this view`}</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <div style={{ position: 'relative' }}>

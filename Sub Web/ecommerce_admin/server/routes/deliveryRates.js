@@ -450,19 +450,11 @@ router.post('/district-rename', auth, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    // Pre-delete stale/disabled entries in target district to avoid PK conflicts
+    // Only update district display column; keep area_key (PK) unchanged
+    // This prevents count inflation: standard BD_AREAS keys stay matched
     await conn.query(
-      `DELETE FROM delivery_area_overrides
-       WHERE area_key LIKE ? AND (status = 'Disable' OR is_custom = 0)`,
-      [division + '|' + newDistrict + '|%']
-    );
-    // Update area_key (PK) + district in delivery_area_overrides
-    await conn.query(
-      `UPDATE delivery_area_overrides
-       SET area_key = CONCAT(division, '|', ?, '|', SUBSTRING_INDEX(area_key, '|', -1)),
-           district = ?
-       WHERE division = ? AND district = ?`,
-      [newDistrict, newDistrict, division, oldDistrict]
+      `UPDATE delivery_area_overrides SET district = ? WHERE division = ? AND district = ?`,
+      [newDistrict, division, oldDistrict]
     );
     // Update assignment_key (PK) + district in delivery_area_assignments
     await conn.query(
@@ -494,19 +486,11 @@ router.post('/division-rename', auth, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    // Pre-delete stale/disabled entries in target division to avoid PK conflicts
+    // Only update division display column; keep area_key (PK) unchanged
+    // This prevents count inflation: standard BD_AREAS keys stay matched
     await conn.query(
-      `DELETE FROM delivery_area_overrides
-       WHERE area_key LIKE ? AND (status = 'Disable' OR is_custom = 0)`,
-      [newDivision + '|%']
-    );
-    // Update area_key (PK) + division in delivery_area_overrides
-    await conn.query(
-      `UPDATE delivery_area_overrides
-       SET area_key = CONCAT(?, '|', district, '|', SUBSTRING_INDEX(area_key, '|', -1)),
-           division = ?
-       WHERE division = ?`,
-      [newDivision, newDivision, oldDivision]
+      `UPDATE delivery_area_overrides SET division = ? WHERE division = ?`,
+      [newDivision, oldDivision]
     );
     // Update assignment_key (PK) + division in delivery_area_assignments
     await conn.query(
