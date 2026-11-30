@@ -2217,6 +2217,11 @@ function GroupModal({ mode, initial, onClose, onSave, totalGroups, storeOptions 
       toast.error('Fill all required fields');
       return;
     }
+    if (slabs.trim()) {
+      const parsed = parseSlabs(slabs);
+      if (!parsed.length) { toast.error('Invalid weight slabs format (e.g. 1:60, 2:80)'); return; }
+      if (parsed.some(s => s.upTo <= 0 || s.charge < 0)) { toast.error('Weight slabs must have positive weight and non-negative rate'); return; }
+    }
     onSave({ id: initial?.id || createId(), store: store || 'Default', name: name.trim(), base: +base, additional: +additional, weightSlabs: slabs.trim() || undefined, isActive });
   };
 
@@ -2243,12 +2248,12 @@ function GroupModal({ mode, initial, onClose, onSave, totalGroups, storeOptions 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
               <label className="dm-label">Store location</label>
-              <input className="dm-input" list="grp-store-list" value={store}
-                onChange={e => setStore(e.target.value)}
-                placeholder="e.g. Dhaka, Chittagong" />
-              <datalist id="grp-store-list">
-                {(storeOptions || []).map(s => <option key={s} value={s} />)}
-              </datalist>
+              <CustomSelect
+                value={store}
+                onChange={v => setStore(v)}
+                options={[{ value: '', label: 'Default (all stores)' }, ...BD_DIVISIONS.map(d => ({ value: d, label: d }))]}
+                placeholder="Select division"
+              />
             </div>
             <div>
               <label className="dm-label">Rate group name</label>
@@ -2278,16 +2283,22 @@ function GroupModal({ mode, initial, onClose, onSave, totalGroups, storeOptions 
           {/* Rate Preview */}
           {hasPreview && (
             <div style={{ border: `1px solid ${C.border}`, borderRadius: 8, overflow: 'hidden' }}>
-              <div style={{ padding: '8px 14px', background: C.muted, borderBottom: `1px solid ${C.border}` }}>
+              <div style={{ padding: '8px 14px', background: C.muted, borderBottom: `1px solid ${C.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: C.mutedFg, letterSpacing: '0.08em' }}>RATE PREVIEW</span>
+                {slabs.trim() && parseSlabs(slabs).length > 0 && (
+                  <span style={{ fontSize: 11, color: C.primary, fontWeight: 600 }}>✦ Slab overrides active</span>
+                )}
               </div>
               <div style={{ padding: '10px 14px', display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-                {[1, 2, 3, 4, 5].map(kg => {
-                  const charge = baseNum + addNum * (kg - 1);
+                {[1, 2, 3].map(kg => {
+                  const previewGroup: RateGroup = { id: '', store: '', name: '', base: baseNum, additional: addNum, weightSlabs: slabs.trim() || undefined };
+                  const charge = rateForWeight(previewGroup, kg);
+                  const slabMatch = slabs.trim() ? parseSlabs(slabs).find(s => s.upTo === kg) : undefined;
                   return (
-                    <div key={kg} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div key={kg} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontSize: 13, color: C.mutedFg }}>{kg} KG</span>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>৳{charge}</span>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: slabMatch ? C.primary : C.fg }}>৳{charge}</span>
+                      {slabMatch && <span style={{ fontSize: 10, color: C.primary, fontWeight: 600 }}>slab</span>}
                     </div>
                   );
                 })}
