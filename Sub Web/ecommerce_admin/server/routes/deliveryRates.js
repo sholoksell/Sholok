@@ -381,6 +381,26 @@ router.delete('/assignments/rate-override/:key', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ message: e.message }); }
 });
 
+// ── Bulk remove assignment records ────────────────────────────────────────────
+
+router.post('/assignments/bulk-remove', auth, async (req, res) => {
+  const { keys } = req.body;
+  if (!Array.isArray(keys) || keys.length === 0) return res.status(400).json({ error: 'No keys provided' });
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM delivery_zone_rate_overrides WHERE assignment_key IN (?)', [keys]);
+    const [result] = await conn.query('DELETE FROM delivery_area_assignments WHERE assignment_key IN (?)', [keys]);
+    await conn.commit();
+    res.json({ deleted: result.affectedRows });
+  } catch (e) {
+    await conn.rollback();
+    res.status(500).json({ error: e.message });
+  } finally {
+    conn.release();
+  }
+});
+
 // ── Area Overrides (Enable/Disable + Custom areas) ────────────────────────────
 
 router.get('/area-overrides', async (req, res) => {

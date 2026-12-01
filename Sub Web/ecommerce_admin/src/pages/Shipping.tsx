@@ -465,6 +465,12 @@ export default function Shipping() {
                 toast.success('Override removed');
               } catch { toast.error('Failed to remove override'); }
             }}
+            onRemoveAssignments={async (keys) => {
+              const res = await api.post('/delivery-rates/assignments/bulk-remove', { keys });
+              const deleted: number = res.data?.deleted ?? keys.length;
+              setAssignments(prev => prev.filter(a => !keys.includes(a.key)));
+              return deleted;
+            }}
           />
         )}
         {section === 'backup' && (
@@ -1524,11 +1530,12 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
 
 // ── Rates Section ──────────────────────────────────────────────────────────────
 type RateSortCol = 'store' | 'group' | 'division' | 'district' | 'area' | 'base';
-function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOverride }: {
+function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOverride, onRemoveAssignments }: {
   assignments: Assignment[]; groups: RateGroup[];
   initGroupId?: string;
   onOverride: (a: Assignment) => void;
   onRemoveOverride: (key: string) => void;
+  onRemoveAssignments: (keys: string[]) => Promise<number>;
 }) {
 
   const [filterStore, setFilterStore] = useState('');
@@ -1541,6 +1548,8 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
   const [sortCol, setSortCol] = useState<RateSortCol>('store');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmRemove, setConfirmRemove] = useState<{ keys: string[] } | null>(null);
+  const [removing, setRemoving] = useState(false);
   const cbRef = useRef<HTMLInputElement>(null);
 
   // Sync filterGroup when navigating here from "View assignments" with a new group ID
@@ -1594,13 +1603,23 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
   const clearSel = () => setSelected(new Set());
 
   const removeSelected = () => {
-    for (const key of selected) {
-      const a = assignments.find(x => x.key === key);
-      if (a && (a.baseOverride != null || a.additionalOverride != null)) {
-        onRemoveOverride(key);
-      }
+    if (selected.size === 0) return;
+    setConfirmRemove({ keys: Array.from(selected) });
+  };
+
+  const confirmDoRemove = async () => {
+    if (!confirmRemove) return;
+    setRemoving(true);
+    try {
+      const count = await onRemoveAssignments(confirmRemove.keys);
+      toast.success(`${count} assignment${count !== 1 ? 's' : ''} removed`);
+      clearSel();
+    } catch {
+      toast.error('Failed to remove assignments');
+    } finally {
+      setConfirmRemove(null);
+      setRemoving(false);
     }
-    clearSel();
   };
 
   const toggleSort = (col: RateSortCol) => {
@@ -1723,14 +1742,17 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
                   <td style={{ color: C.mutedFg }}>৳{r3}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 4 }}>
-                      <button className="dm-btn-ghost" style={{ padding: '4px 8px', fontSize: 12 }} onClick={() => onOverride(a)}>
+                      <button className="dm-btn-ghost" style={{ padding: '4px 8px', fontSize: 12 }} title="Edit override" onClick={() => onOverride(a)}>
                         <Pencil size={12} />
                       </button>
                       {hasOverride && (
-                        <button className="dm-btn-ghost" style={{ padding: '4px 8px', color: '#c0392b' }} onClick={() => onRemoveOverride(a.key)}>
+                        <button className="dm-btn-ghost" style={{ padding: '4px 8px', color: '#e07020' }} title="Clear rate override" onClick={() => onRemoveOverride(a.key)}>
                           <X size={12} />
                         </button>
                       )}
+                      <button className="dm-btn-ghost" style={{ padding: '4px 8px', color: '#c0392b' }} title="Remove assignment" onClick={() => setConfirmRemove({ keys: [a.key] })}>
+                        <Trash2 size={12} />
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -1757,6 +1779,32 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
           <button className="dm-btn-ghost" disabled={page === totalPages} onClick={() => setPage(p => p + 1)}><ChevronRight size={14} /></button>
         </div>
       </div>
+
+      {/* Confirm remove dialog */}
+      {confirmRemove && (
+        <div className="dm-modal-backdrop">
+          <div className="dm-modal" style={{ minWidth: 380, maxWidth: 440 }}>
+            <div className="dm-modal-title">
+              Remove {confirmRemove.keys.length} Assignment{confirmRemove.keys.length !== 1 ? 's' : ''}?
+            </div>
+            <p style={{ color: C.mutedFg, fontSize: 14, marginBottom: 20, lineHeight: 1.5 }}>
+              This permanently removes <strong>{confirmRemove.keys.length}</strong> zone assignment{confirmRemove.keys.length !== 1 ? 's' : ''} from the database.
+              Delivery area, district, and division records are not affected. This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button className="dm-btn-ghost" disabled={removing} onClick={() => setConfirmRemove(null)}>Cancel</button>
+              <button
+                className="dm-btn-primary"
+                style={{ background: '#c0392b', borderColor: '#c0392b', opacity: removing ? 0.7 : 1 }}
+                disabled={removing}
+                onClick={confirmDoRemove}
+              >
+                {removing ? 'Removing…' : `Remove ${confirmRemove.keys.length}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
