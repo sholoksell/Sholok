@@ -441,7 +441,7 @@ export default function Shipping() {
               updateGroups(next);
               toast.success('Rate group deleted');
             }}
-            onViewAssignments={(gid?) => { setInitGroupId(gid || ''); setSection('assign'); }}
+            onViewAssignments={(gid?) => setSearchParams(gid ? { s: 'rates', g: gid } : { s: 'rates' }, { replace: false })}
           />
         )}
         {section === 'assign' && (
@@ -456,6 +456,7 @@ export default function Shipping() {
         {section === 'rates' && (
           <RatesSection
             assignments={assignments} groups={groups}
+            initGroupId={searchParams.get('g') || ''}
             onOverride={(a) => setOverrideModal(a)}
             onRemoveOverride={async (key) => {
               try {
@@ -1523,14 +1524,15 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
 
 // ── Rates Section ──────────────────────────────────────────────────────────────
 type RateSortCol = 'store' | 'group' | 'division' | 'district' | 'area' | 'base';
-function RatesSection({ assignments, groups, onOverride, onRemoveOverride }: {
+function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOverride }: {
   assignments: Assignment[]; groups: RateGroup[];
+  initGroupId?: string;
   onOverride: (a: Assignment) => void;
   onRemoveOverride: (key: string) => void;
 }) {
 
   const [filterStore, setFilterStore] = useState('');
-  const [filterGroup, setFilterGroup] = useState('');
+  const [filterGroup, setFilterGroup] = useState(initGroupId || '');
   const [filterDiv, setFilterDiv] = useState('');
   const [filterDist, setFilterDist] = useState('');
   const [search, setSearch] = useState('');
@@ -1540,6 +1542,16 @@ function RatesSection({ assignments, groups, onOverride, onRemoveOverride }: {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const cbRef = useRef<HTMLInputElement>(null);
+
+  // Sync filterGroup when navigating here from "View assignments" with a new group ID
+  useEffect(() => {
+    if (initGroupId !== undefined) {
+      setFilterGroup(initGroupId);
+      setPage(1);
+      setSelected(new Set());
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initGroupId]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -1622,6 +1634,11 @@ function RatesSection({ assignments, groups, onOverride, onRemoveOverride }: {
     <div>
       {/* Header */}
       <div className="dm-section-header">
+        <div style={{ fontSize: 12, color: C.mutedFg, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>Operations</span>
+          <ChevronRight size={12} style={{ color: C.mutedFg }} />
+          <span style={{ color: C.fg, fontWeight: 500 }}>Assigned Zone Rates</span>
+        </div>
         <div style={{ color: C.primary, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', marginBottom: 4 }}>ACTIVE PRICING</div>
         <div className="dm-section-title">Assigned zone rates</div>
         <div className="dm-section-desc">Review store-area assignments, delivery charges, and individual rate overrides.</div>
@@ -1633,8 +1650,8 @@ function RatesSection({ assignments, groups, onOverride, onRemoveOverride }: {
           <Search size={12} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: C.mutedFg }} />
           <input className="dm-input" style={{ paddingLeft: 30 }} placeholder="Search store, group, district, area..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); setSelected(new Set()); }} />
         </div>
-        <CustomSelect style={{ flex: 1, minWidth: 150 }} value={filterStore} placeholder="All stores"
-          options={[...new Set(groups.map((g: RateGroup) => g.store).filter(Boolean))].sort().map((s: string) => ({ value: s, label: s }))}
+        <CustomSelect style={{ flex: 1, minWidth: 150 }} value={filterStore} placeholder="All store locations"
+          options={[...new Set(assignments.map(a => a.store).filter(Boolean))].sort().map((s: string) => ({ value: s, label: s }))}
           onChange={v => { setFilterStore(v); setPage(1); setSelected(new Set()); }} />
         <CustomSelect style={{ flex: 1, minWidth: 140 }} value={filterDiv} placeholder="All divisions"
           options={BD_DIVISIONS.map(d => ({ value: d, label: d }))}
