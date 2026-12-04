@@ -246,12 +246,19 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
                 <X className="w-4 h-4" />
               </button>
             )}
-            <button
-              type="submit"
-              className="flex-shrink-0 h-9 sm:h-10 px-4 sm:px-5 rounded-full bg-primary text-primary-foreground flex items-center gap-1.5 font-medium text-sm hover:bg-primary/90 transition-colors"
-            >
-              <Search className="w-4 h-4" />
-              <span className="hidden sm:inline">{language === "BN" ? "সার্চ" : "Search"}</span>
+            {/* Mic icon */}
+            <button type="button" onClick={handleVoiceSearch}
+              title={language === "BN" ? "ভয়েস সার্চ" : "Voice search"}
+              className={`flex-shrink-0 p-1.5 rounded-full transition-colors ${
+                isListening ? "text-red-500 animate-pulse" : "text-muted-foreground hover:text-foreground"
+              }`}>
+              {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            </button>
+            {/* Search submit icon */}
+            <button type="submit"
+              className="flex-shrink-0 p-1.5 rounded-full transition-colors hover:scale-110"
+              style={{ color: "#ef4444" }}>
+              <Search className="w-5 h-5" />
             </button>
           </div>
           </div>
