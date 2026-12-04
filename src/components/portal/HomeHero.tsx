@@ -9,13 +9,13 @@ const HomeHero = () => {
   const isBn = language === "BN";
 
   return (
-    <section className="bg-background pt-10 pb-5 border-b border-border/50">
+    <section className="bg-background pt-8 pb-5 border-b border-border/50">
       <div className="max-w-2xl mx-auto px-4">
-        {/* Large hero logo — above search bar */}
-        <div className="text-center mb-6">
+        {/* Compact hero logo — above search bar */}
+        <div className="text-center mb-3">
           <h1
-            className="font-black tracking-tight leading-none select-none"
-            style={{ color: BRAND, fontSize: "clamp(3.5rem, 10vw, 5.5rem)" }}
+            className="tracking-tight leading-none select-none"
+            style={{ color: BRAND, fontSize: "1.875rem", fontWeight: 800 }}
           >
             SHOLOK
           </h1>
