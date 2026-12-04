@@ -1,5 +1,6 @@
-import Header from "@/components/portal/Header";
+import HomeHeader from "@/components/portal/HomeHeader";
 import HomeHero from "@/components/portal/HomeHero";
+import DateBar from "@/components/portal/DateBar";
 import NewsStand from "@/components/portal/NewsStand";
 import BlogSection from "@/components/portal/BlogSection";
 import ShoppingSection from "@/components/portal/ShoppingSection";
@@ -23,17 +24,22 @@ const TRENDING_TOPICS = [
   { en: "Science",            bn: "বিজ্ঞান",            path: "/news?q=science" },
 ];
 
+const BRAND = "#5D0096";
+
 const Index = () => {
   const { language, t } = useLanguage();
   const isBn = language === "BN";
 
   return (
     <div className="min-h-screen bg-background flex flex-col overflow-x-hidden">
-      <Header />
+      <HomeHeader />
 
       <main className="flex-1 w-full">
-        {/* Service navigation shortcuts — hidden */}
-        {/* <HomeHero /> */}
+        {/* Search hero section */}
+        <HomeHero />
+
+        {/* Date / weather info bar */}
+        <DateBar />
 
         {/* Two-column layout: main content + sidebar */}
         <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-5 pb-10">
@@ -63,7 +69,7 @@ const Index = () => {
                 <Link
                   to="/login"
                   className="block w-full py-2 text-center text-sm font-bold rounded-lg transition-colors text-white"
-                  style={{ backgroundColor: "#5D0096" }}
+                  style={{ backgroundColor: BRAND }}
                 >
                   {t("login")}
                 </Link>
@@ -77,7 +83,7 @@ const Index = () => {
               {/* Trending topics */}
               <div className="bg-card rounded-xl border border-border p-4 shadow-sm">
                 <div className="flex items-center gap-2 mb-3">
-                  <TrendingUp className="w-4 h-4" style={{ color: "#5D0096" }} />
+                  <TrendingUp className="w-4 h-4" style={{ color: BRAND }} />
                   <h3 className="text-sm font-bold text-foreground">
                     {isBn ? "ট্রেন্ডিং বিষয়" : "Trending Topics"}
                   </h3>
@@ -88,9 +94,8 @@ const Index = () => {
                       key={i}
                       to={topic.path}
                       className="flex items-center gap-1 px-2.5 py-1 bg-secondary rounded-full text-xs font-medium text-muted-foreground hover:text-white transition-colors"
-                      style={{ ["--hover-bg" as string]: "#5D0096" }}
                       onMouseEnter={e => {
-                        (e.currentTarget as HTMLAnchorElement).style.backgroundColor = "#5D0096";
+                        (e.currentTarget as HTMLAnchorElement).style.backgroundColor = BRAND;
                         (e.currentTarget as HTMLAnchorElement).style.color = "#fff";
                       }}
                       onMouseLeave={e => {

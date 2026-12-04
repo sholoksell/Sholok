@@ -1,11 +1,23 @@
-import ServiceGrid from "@/components/portal/ServiceGrid";
+import SearchBar from "@/components/portal/SearchBar";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { Link } from "react-router-dom";
+
+const BRAND = "#5D0096";
 
 const HomeHero = () => {
+  const { language } = useLanguage();
+  const isBn = language === "BN";
+
   return (
-    <section className="w-full pt-4 pb-0">
-      <div className="max-w-[52rem] mx-auto px-4">
-        {/* Service shortcuts — search is now in the header only */}
-        <ServiceGrid />
+    <section className="bg-background py-6 pb-5 border-b border-border/50">
+      <div className="max-w-2xl mx-auto px-4">
+        <SearchBar hero />
+        <p className="text-center text-xs text-muted-foreground mt-3 leading-relaxed">
+          {isBn ? "আপনার প্রতিদিনের সংযোগ।" : "Your everyday, connected."}{" "}
+          <Link to="/about" className="font-medium hover:underline" style={{ color: BRAND }}>
+            {isBn ? "শলোকের জগৎ আবিষ্কার করুন ↗" : "Discover the world of SHOLOK ↗"}
+          </Link>
+        </p>
       </div>
     </section>
   );

@@ -204,11 +204,26 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
 
         {/* Clean wide search form */}
         <form onSubmit={handleSearch}>
-          <div className={`flex items-center h-12 sm:h-14 rounded-full border-2 px-3 sm:px-5 gap-2 transition-all duration-200 ${
+          {/* Gradient border wrapper */}
+          <div
+            className="rounded-full p-[2px] transition-all duration-200"
+            style={isListening
+              ? { background: "#ef4444" }
+              : { background: "linear-gradient(to right, #5D0096, #ef4444)" }
+            }
+          >
+          <div className={`flex items-center h-12 sm:h-14 rounded-full px-3 sm:px-5 gap-2 transition-all duration-200 ${
             isListening
-              ? "border-red-400 bg-red-50/60 dark:bg-red-900/20 ring-2 ring-red-300/40"
-              : "border-primary bg-card focus-within:ring-2 focus-within:ring-primary/20"
+              ? "bg-red-50/80 dark:bg-red-900/20"
+              : "bg-card focus-within:ring-2 focus-within:ring-primary/20"
           }`}>
+            {/* S logo icon */}
+            {!isListening && (
+              <>
+                <div className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 font-black text-white text-sm select-none" style={{ backgroundColor: "#5D0096" }}>S</div>
+                <div className="w-px h-5 bg-border flex-shrink-0" />
+              </>
+            )}
             <input
               ref={inputRef}
               type="text"
@@ -238,6 +253,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
               <Search className="w-4 h-4" />
               <span className="hidden sm:inline">{language === "BN" ? "সার্চ" : "Search"}</span>
             </button>
+          </div>
           </div>
         </form>
 
