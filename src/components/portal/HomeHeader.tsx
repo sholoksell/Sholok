@@ -117,7 +117,7 @@ const HomeHeader = () => {
         className="sticky top-0 z-50 bg-background border-b border-border shadow-sm"
         style={{ height: headerHeight }}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-full flex items-center gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-full flex items-center justify-between gap-2">
 
           {/* Hamburger / close */}
           <button
@@ -130,16 +130,6 @@ const HomeHeader = () => {
               : <Menu className="w-5 h-5 text-foreground" />
             }
           </button>
-
-          {/* SHOLOK — centered */}
-          <Link to="/home" className="flex-1 flex justify-center select-none group">
-            <span
-              className="font-black text-3xl sm:text-4xl tracking-tight leading-none group-hover:opacity-90 transition-opacity"
-              style={{ color: BRAND, fontFamily: "'Noto Sans', sans-serif" }}
-            >
-              SHOLOK
-            </span>
-          </Link>
 
           {/* Right nav */}
           <nav className="flex items-center gap-0.5 flex-shrink-0">

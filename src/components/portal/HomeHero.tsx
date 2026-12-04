@@ -9,8 +9,17 @@ const HomeHero = () => {
   const isBn = language === "BN";
 
   return (
-    <section className="bg-background py-6 pb-5 border-b border-border/50">
+    <section className="bg-background pt-10 pb-5 border-b border-border/50">
       <div className="max-w-2xl mx-auto px-4">
+        {/* Large hero logo — above search bar */}
+        <div className="text-center mb-6">
+          <h1
+            className="font-black tracking-tight leading-none select-none"
+            style={{ color: BRAND, fontSize: "clamp(3.5rem, 10vw, 5.5rem)" }}
+          >
+            SHOLOK
+          </h1>
+        </div>
         <SearchBar hero />
         <p className="text-center text-xs text-muted-foreground mt-3 leading-relaxed">
           {isBn ? "আপনার প্রতিদিনের সংযোগ।" : "Your everyday, connected."}{" "}
