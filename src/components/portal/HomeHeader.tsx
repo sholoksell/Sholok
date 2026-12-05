@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Menu, X, User } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -11,21 +11,12 @@ const HomeHeader = () => {
   const { language, setLanguage } = useLanguage();
   const { isAuthenticated } = useAppSelector((s) => s.auth);
   const [servicesOpen, setServicesOpen] = useState(false);
-  const [langOpen, setLangOpen] = useState(false);
   const isBn = language === "BN";
   const location = useLocation();
-  const langRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => { setServicesOpen(false); }, [location.pathname]);
 
-  useEffect(() => {
-    const h = (e: MouseEvent) => {
-      if (langRef.current && !langRef.current.contains(e.target as Node)) setLangOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
+  const toggleLanguage = () => setLanguage(isBn ? "EN" : "BN");
 
   const headerHeight = 56;
 
@@ -33,7 +24,6 @@ const HomeHeader = () => {
     <>
       {/* ── White header bar ── */}
       <header
-        ref={headerRef}
         className="sticky top-0 z-50 bg-background border-b border-border shadow-sm"
         style={{ height: headerHeight }}
       >
@@ -72,38 +62,23 @@ const HomeHeader = () => {
               {isBn ? "সাহায্য" : "Help"}
             </Link>
 
-            {/* Language selector */}
-            <div ref={langRef} className="relative ml-1">
-              <button
-                onClick={() => setLangOpen(v => !v)}
-                className="flex items-center gap-1 px-2 py-1.5 rounded hover:bg-secondary/60 transition-colors text-sm"
-                aria-label="Language"
-              >
-                <span
-                  className="font-semibold text-xs"
-                  style={{ color: isBn ? BRAND : "hsl(var(--muted-foreground))" }}
-                >মাংলা</span>
-                <span className="text-muted-foreground/50 text-xs">/</span>
-                <span
-                  className="font-semibold text-xs"
-                  style={{ color: !isBn ? BRAND : "hsl(var(--muted-foreground))" }}
-                >English</span>
-              </button>
-              {langOpen && (
-                <div className="absolute right-0 top-full mt-1 bg-card rounded-lg shadow-xl border border-border z-50 overflow-hidden min-w-[100px]">
-                  <button
-                    onClick={() => { setLanguage("BN"); setLangOpen(false); }}
-                    className={`w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-secondary/50 ${language === "BN" ? "font-bold" : "text-muted-foreground"}`}
-                    style={{ color: language === "BN" ? BRAND : undefined }}
-                  >বাংলা</button>
-                  <button
-                    onClick={() => { setLanguage("EN"); setLangOpen(false); }}
-                    className={`w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-secondary/50 ${language === "EN" ? "font-bold" : "text-muted-foreground"}`}
-                    style={{ color: language === "EN" ? BRAND : undefined }}
-                  >English</button>
-                </div>
-              )}
-            </div>
+            {/* Language toggle — one click switches BN ↔ EN */}
+            <button
+              onClick={toggleLanguage}
+              className="flex items-center gap-1 px-2 py-1.5 rounded hover:bg-secondary/60 transition-colors ml-1"
+              aria-label={isBn ? "Switch to English" : "বাংলায় পরিবর্তন করুন"}
+              title={isBn ? "Switch to English" : "বাংলায় পরিবর্তন করুন"}
+            >
+              <span
+                className="font-semibold text-xs"
+                style={{ color: isBn ? BRAND : "hsl(var(--muted-foreground))" }}
+              >বাংলা</span>
+              <span className="text-muted-foreground/50 text-xs">/</span>
+              <span
+                className="font-semibold text-xs"
+                style={{ color: !isBn ? BRAND : "hsl(var(--muted-foreground))" }}
+              >English</span>
+            </button>
 
             {/* User icon */}
             <Link
