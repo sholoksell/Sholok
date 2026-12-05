@@ -4,8 +4,11 @@
     {
       "name": "home-page",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["node_modules/vite/bin/vite.js", "--force"],
-      "port": 8080
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "--force", "--port", "8080"],
+      "port": 8080,
+      "env": {
+        "SKIP_VITE_BACKENDS": "1"
+      }
     }
   ]
 }

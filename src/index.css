@@ -168,3 +168,43 @@
     @apply w-full h-12 rounded-lg bg-primary text-primary-foreground font-semibold text-base flex items-center justify-center gap-2 hover:bg-primary/90 transition-colors;
   }
 }
+
+/* ── SHOLOK Homepage Layout — ZIP design adaptation ───────────────────────── */
+.sholok-homepage .hp-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px 28px 48px;
+}
+.sholok-homepage .hp-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.sholok-homepage .hp-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.sholok-homepage .hp-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+@media (max-width: 1024px) {
+  .sholok-homepage .hp-columns {
+    grid-template-columns: 1fr;
+  }
+  .sholok-homepage .hp-sidebar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+  }
+}
+@media (max-width: 600px) {
+  .sholok-homepage .hp-container { padding: 16px 16px 40px; }
+  .sholok-homepage .hp-sidebar { display: flex; }
+}
