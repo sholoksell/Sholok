@@ -16,6 +16,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import NotFound from "./pages/NotFound";
 import OrdersSignIn from "./pages/OrdersSignIn";
+import About from "./pages/About";
 
 // Shopping redirect — lives at shopping.sholok.com (base: '/'), strip /shopping prefix
 const ShoppingRedirect = () => {
@@ -134,6 +135,7 @@ const App = () => (
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/orders" element={<OrdersSignIn />} />
+                <Route path="/about" element={<About />} />
 
                 {/* Public Routes */}
                 <Route path="/news" element={<NewsRedirect />} />
