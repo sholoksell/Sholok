@@ -2,7 +2,7 @@ import HomeHeader from "@/components/portal/HomeHeader";
 import HomeHero from "@/components/portal/HomeHero";
 import DateBar from "@/components/portal/DateBar";
 import NewsStand from "@/components/portal/NewsStand";
-import BlogSection from "@/components/portal/BlogSection";
+import DiscoverySection from "@/components/portal/DiscoverySection";
 import ShoppingSection from "@/components/portal/ShoppingSection";
 import RealEstateSection from "@/components/portal/RealEstateSection";
 import CafeSection from "@/components/portal/CafeSection";
@@ -227,7 +227,7 @@ const Index = () => {
             <div className="hp-content">
               <NewsStand />
               <ShoppingSection />
-              <BlogSection />
+              <DiscoverySection />
               <CafeSection />
               <RealEstateSection />
               <SmartStoreCarousel />
