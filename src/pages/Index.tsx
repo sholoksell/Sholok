@@ -207,7 +207,7 @@ const Index = () => {
               <NewsStand />
               <ShoppingSection />
               <DiscoverySection />
-              <CafeSection />
+              {/* <CafeSection /> */}
               <RealEstateSection />
               <SmartStoreCarousel />
             </div>
