@@ -1,17 +1,20 @@
 import SearchBar from "@/components/portal/SearchBar";
+import AIMode from "@/components/portal/AIMode";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 const BRAND = "#5D0096";
 
 const HomeHero = () => {
   const { language } = useLanguage();
   const isBn = language === "BN";
+  const [searchParams] = useSearchParams();
+  const aiDefaultOpen = searchParams.get("mode") === "ai";
 
   return (
     <section className="bg-background pt-8 pb-5 border-b border-border/50">
       <div className="max-w-2xl mx-auto px-4">
-        {/* Compact hero logo — above search bar */}
+        {/* Logo */}
         <div className="text-center mb-3">
           <h1
             className="tracking-tight leading-none select-none"
@@ -28,6 +31,8 @@ const HomeHero = () => {
           </Link>
         </p>
       </div>
+      {/* AI Mode — directly below search */}
+      <AIMode defaultOpen={aiDefaultOpen} />
     </section>
   );
 };

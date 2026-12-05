@@ -316,9 +316,16 @@ const SearchResults = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const query     = searchParams.get("q") ?? "";
   const activeTab = (searchParams.get("type") ?? "all") as TabKey;
+  const mode      = searchParams.get("mode") ?? "";
   const { language } = useLanguage();
   const lang = language as "EN" | "BN";
   const bn   = lang === "BN";
+
+  // Redirect /search?mode=ai → /home?mode=ai
+  if (mode === "ai") {
+    window.location.replace("/home?mode=ai");
+    return null;
+  }
 
   type AllResults = Awaited<ReturnType<typeof universalSearchService.search>>;
   const [results, setResults] = useState<AllResults>({
