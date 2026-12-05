@@ -238,3 +238,180 @@
     padding: 8px 12px 28px;
   }
 }
+
+/* ── SHOLOK Mobile Sidebar Drawer ─────────────────────────────────────────── */
+
+/* Floating toggle — hidden on desktop, shown on tablet/mobile */
+.sholok-sidebar-toggle {
+  display: none;
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1001;
+  background: #5D0096;
+  color: #fff;
+  border: none;
+  border-radius: 10px 0 0 10px;
+  padding: 14px 10px 14px calc(10px + env(safe-area-inset-right, 0px));
+  cursor: pointer;
+  box-shadow: -3px 0 18px rgba(93, 0, 150, 0.45);
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 52px;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+.sholok-sidebar-toggle:hover,
+.sholok-sidebar-toggle:focus-visible {
+  background: #7A00C8;
+  box-shadow: -4px 0 22px rgba(93, 0, 150, 0.6);
+  outline: none;
+}
+.sholok-sidebar-toggle .toggle-label {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.88;
+  line-height: 1;
+}
+
+/* Backdrop */
+.sholok-sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0);
+  z-index: 999;
+  transition: background 0.3s ease;
+  -webkit-tap-highlight-color: transparent;
+  pointer-events: none;
+}
+.sholok-sidebar-backdrop.open {
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+/* Drawer header (hidden on desktop) */
+.sholok-drawer-header {
+  display: none;
+}
+
+/* Sidebar container: desktop = grid column in flow, mobile = fixed drawer */
+.sholok-sidebar-container {
+  /* desktop: normal grid flow */
+}
+
+@media (max-width: 1024px) {
+  /* Show floating toggle on tablet + mobile */
+  .sholok-sidebar-toggle {
+    display: flex;
+  }
+
+  /* Show backdrop element */
+  .sholok-sidebar-backdrop {
+    display: block;
+  }
+
+  /* Sidebar container becomes fixed drawer */
+  .sholok-sidebar-container {
+    position: fixed !important;
+    top: 0;
+    right: 0;
+    height: 100dvh;
+    width: min(380px, calc(100vw - 48px));
+    z-index: 1000;
+    overflow-y: auto;
+    overflow-x: hidden;
+    transform: translateX(calc(100% + 4px));
+    transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1);
+    background: var(--card, #fff);
+    box-shadow: -6px 0 36px rgba(0, 0, 0, 0.18);
+    display: flex !important;
+    flex-direction: column;
+    overscroll-behavior: contain;
+  }
+  .sholok-sidebar-container.open {
+    transform: translateX(0);
+  }
+
+  /* Drawer header */
+  .sholok-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card, #fff);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    min-height: 56px;
+    flex-shrink: 0;
+  }
+  .sholok-drawer-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sholok-drawer-brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #5D0096;
+    flex-shrink: 0;
+  }
+  .sholok-drawer-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--foreground);
+    letter-spacing: 0.01em;
+  }
+  .sholok-drawer-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+    flex-shrink: 0;
+  }
+  .sholok-drawer-close:hover,
+  .sholok-drawer-close:focus-visible {
+    background: var(--muted, #f4f4f5);
+    outline: none;
+  }
+
+  /* Sidebar content inside drawer */
+  .sholok-sidebar-container .hp-sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 16px !important;
+    padding: 16px 20px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    padding-right: calc(20px + env(safe-area-inset-right, 0px));
+    flex: 1;
+  }
+
+  /* Toggle button label: show "Widgets" or "Close" */
+  .sholok-sidebar-toggle .toggle-icon-open,
+  .sholok-sidebar-toggle .toggle-icon-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sholok-sidebar-toggle[aria-expanded="true"] .toggle-icon-open { display: none; }
+  .sholok-sidebar-toggle[aria-expanded="false"] .toggle-icon-close { display: none; }
+}

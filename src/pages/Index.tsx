@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef } from "react";
 import HomeHeader from "@/components/portal/HomeHeader";
 import HomeHero from "@/components/portal/HomeHero";
 import DateBar from "@/components/portal/DateBar";
@@ -11,7 +12,7 @@ import Footer from "@/components/portal/Footer";
 import WeatherWidget from "@/components/portal/WeatherWidget";
 import CalendarWidget from "@/components/portal/CalendarWidget";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { ArrowUpRight, LockKeyhole } from "lucide-react";
+import { ArrowUpRight, LockKeyhole, PanelRightOpen, X } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const BRAND = "#5D0096";
@@ -190,6 +191,40 @@ function FinanceWidget({ isBn }: { isBn: boolean }) {
 const Index = () => {
   const { language } = useLanguage();
   const isBn = language === "BN";
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Escape key closes drawer
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && drawerOpen) {
+        setDrawerOpen(false);
+        toggleRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
+  // Body scroll lock + focus management
+  useEffect(() => {
+    if (drawerOpen) {
+      const y = window.scrollY;
+      document.body.style.cssText = `position:fixed;top:-${y}px;left:0;right:0;overflow:hidden;`;
+      setTimeout(() => closeRef.current?.focus(), 50);
+    } else {
+      const top = document.body.style.top;
+      document.body.style.cssText = "";
+      if (top) window.scrollTo(0, -parseFloat(top));
+    }
+    return () => { document.body.style.cssText = ""; };
+  }, [drawerOpen]);
+
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    setTimeout(() => toggleRef.current?.focus(), 50);
+  };
 
   return (
     <div className="min-h-screen bg-background flex flex-col overflow-x-hidden sholok-homepage">
@@ -198,6 +233,29 @@ const Index = () => {
       <main className="flex-1 w-full">
         <HomeHero />
         <DateBar />
+
+        {/* ── Mobile sidebar backdrop ── */}
+        <div
+          className={`sholok-sidebar-backdrop${drawerOpen ? " open" : ""}`}
+          onClick={closeDrawer}
+          aria-hidden="true"
+        />
+
+        {/* ── Floating toggle button (tablet/mobile only, hidden on desktop) ── */}
+        <button
+          ref={toggleRef}
+          className="sholok-sidebar-toggle"
+          onClick={() => setDrawerOpen(o => !o)}
+          aria-label={drawerOpen
+            ? (isBn ? "সাইডবার বন্ধ করুন" : "Close sidebar")
+            : (isBn ? "উইজেট প্যানেল খুলুন" : "Open widget panel")}
+          aria-expanded={drawerOpen}
+          aria-controls="sholok-sidebar-drawer"
+        >
+          <span className="toggle-icon-open"><PanelRightOpen size={19} /></span>
+          <span className="toggle-icon-close"><X size={19} /></span>
+          <span className="toggle-label">{drawerOpen ? (isBn ? "বন্ধ" : "Close") : (isBn ? "উইজেট" : "Widgets")}</span>
+        </button>
 
         <div className="hp-container">
           <div className="hp-columns">
@@ -212,15 +270,42 @@ const Index = () => {
               <SmartStoreCarousel />
             </div>
 
-            {/* ── Sidebar — ZIP widget order ── */}
-            <aside className="hp-sidebar" aria-label={isBn ? "আপনার প্রতিদিনের উইজেট" : "Your everyday widgets"}>
-              <SignInWidget isBn={isBn} />
-              <PromoWidget isBn={isBn} />
-              <FeaturedProductWidget isBn={isBn} />
-              <WeatherWidget />
-              <FinanceWidget isBn={isBn} />
-              <CalendarWidget />
-            </aside>
+            {/* ── Sidebar container: desktop = grid column, mobile = fixed drawer ── */}
+            <div
+              id="sholok-sidebar-drawer"
+              className={`sholok-sidebar-container${drawerOpen ? " open" : ""}`}
+              role="dialog"
+              aria-modal={drawerOpen ? true : undefined}
+              aria-label={isBn ? "আপনার প্রতিদিনের উইজেট" : "Your everyday widgets"}
+            >
+              {/* Drawer header — sticky close button, only visible on mobile */}
+              <div className="sholok-drawer-header">
+                <div className="sholok-drawer-brand">
+                  <div className="sholok-drawer-brand-dot" />
+                  <span className="sholok-drawer-title">
+                    {isBn ? "আপনার উইজেট" : "Your Widgets"}
+                  </span>
+                </div>
+                <button
+                  ref={closeRef}
+                  className="sholok-drawer-close"
+                  onClick={closeDrawer}
+                  aria-label={isBn ? "সাইডবার বন্ধ করুন" : "Close sidebar"}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <aside className="hp-sidebar" aria-label={isBn ? "আপনার প্রতিদিনের উইজেট" : "Your everyday widgets"}>
+                <SignInWidget isBn={isBn} />
+                <PromoWidget isBn={isBn} />
+                <FeaturedProductWidget isBn={isBn} />
+                <WeatherWidget />
+                <FinanceWidget isBn={isBn} />
+                <CalendarWidget />
+              </aside>
+            </div>
+
           </div>
         </div>
       </main>
