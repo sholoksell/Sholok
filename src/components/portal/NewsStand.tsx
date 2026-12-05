@@ -364,20 +364,6 @@ const NewsStand = () => {
           </div>
         )}
 
-        {/* ── Bottom link ── */}
-        {!loading && !error && articles.length > 0 && (
-          <div className="mt-5 pt-4 border-t border-border flex justify-end">
-            <a
-              href="/news/"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold hover:underline"
-              style={{ color: BRAND_PURPLE }}
-            >
-              <Newspaper className="w-4 h-4" />
-              {bn ? "শোলোক নিউজ ওয়েবসাইট" : "Sholok News Website"}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </a>
-          </div>
-        )}
       </div>
     </section>
   );
