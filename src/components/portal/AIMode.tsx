@@ -454,7 +454,7 @@ const AIMode = ({ defaultOpen = false }: { defaultOpen?: boolean }) => {
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4">
+    <div className="max-w-2xl mx-auto px-3 sm:px-4">
       {/* Toggle button */}
       {!isOpen && (
         <button
@@ -505,7 +505,7 @@ const AIMode = ({ defaultOpen = false }: { defaultOpen?: boolean }) => {
           <div
             ref={messagesRef}
             className="overflow-y-auto px-4 py-4 space-y-5"
-            style={{ maxHeight: 480, minHeight: chat.length === 0 ? 0 : 200 }}
+            style={{ maxHeight: "min(480px, 60vh)", minHeight: chat.length === 0 ? 0 : 200 }}
           >
             {/* Welcome + suggested prompts */}
             {chat.length === 0 && (

@@ -24,7 +24,7 @@ function SignInWidget({ isBn }: { isBn: boolean }) {
       className="bg-card rounded-lg border border-border overflow-hidden"
       style={{ borderTop: `3px solid ${BRAND}` }}
     >
-      <div className="px-5 py-5 text-center">
+      <div className="px-4 py-4 sm:px-5 sm:py-5 text-center">
         <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
           {isBn
             ? "একটু বেশি আপনার। একটু বেশি সম্ভাবনা।"
@@ -116,7 +116,7 @@ function FeaturedProductWidget({ isBn }: { isBn: boolean }) {
         <img
           src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&h=200&fit=crop&q=80"
           alt={isBn ? "স্টুডিও ওয়্যারলেস হেডফোন" : "Studio Wireless Headphones"}
-          className="w-[105px] h-[105px] object-cover rounded-md flex-shrink-0"
+          className="w-20 h-20 sm:w-[105px] sm:h-[105px] object-cover rounded-md flex-shrink-0"
           onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
         />
         <div className="min-w-0">

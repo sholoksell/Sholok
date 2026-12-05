@@ -169,7 +169,7 @@
   }
 }
 
-/* ── SHOLOK Homepage Layout — ZIP design adaptation ───────────────────────── */
+/* ── SHOLOK Homepage Layout — full responsive ─────────────────────────────── */
 .sholok-homepage .hp-container {
   max-width: 1280px;
   margin: 0 auto;
@@ -193,9 +193,12 @@
   gap: 20px;
   min-width: 0;
 }
+
+/* Tablet landscape (≤1024px): stack main+sidebar, sidebar → 2-col grid */
 @media (max-width: 1024px) {
   .sholok-homepage .hp-columns {
     grid-template-columns: 1fr;
+    gap: 20px;
   }
   .sholok-homepage .hp-sidebar {
     display: grid;
@@ -204,7 +207,34 @@
     align-items: start;
   }
 }
+
+/* Tablet portrait (≤768px): tighter horizontal padding */
+@media (max-width: 768px) {
+  .sholok-homepage .hp-container {
+    padding: 16px 20px 40px;
+  }
+  .sholok-homepage .hp-content {
+    gap: 20px;
+  }
+}
+
+/* Mobile L (≤600px): single-column sidebar, compact padding */
 @media (max-width: 600px) {
-  .sholok-homepage .hp-container { padding: 16px 16px 40px; }
-  .sholok-homepage .hp-sidebar { display: flex; }
+  .sholok-homepage .hp-container {
+    padding: 12px 16px 36px;
+  }
+  .sholok-homepage .hp-sidebar {
+    display: flex;
+    flex-direction: column;
+  }
+  .sholok-homepage .hp-content {
+    gap: 16px;
+  }
+}
+
+/* Mobile XS (≤400px): minimal edge padding */
+@media (max-width: 400px) {
+  .sholok-homepage .hp-container {
+    padding: 8px 12px 28px;
+  }
 }

@@ -196,7 +196,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
 
   // ── Hero variant (homepage) ──────────────────────────────────────────────────
   if (hero) {
-    const toolbarBtn = "flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-medium transition-all select-none";
+    const toolbarBtn = "flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-all select-none";
     const toolbarIdle = "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:border-primary/40 hover:bg-secondary/50";
     return (
       <div className="w-full relative" ref={wrapRef}>
@@ -279,7 +279,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
         {dropdown}
 
         {/* Search options toolbar */}
-        <div className="flex items-center justify-center gap-2 mt-3 flex-wrap">
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2 mt-3 flex-wrap">
           {/* Voice */}
           <button type="button" onClick={handleVoiceSearch}
             title={language === "BN" ? "ভয়েস সার্চ" : "Voice search"}

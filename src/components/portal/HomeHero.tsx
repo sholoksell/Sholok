@@ -12,13 +12,13 @@ const HomeHero = () => {
   const aiDefaultOpen = searchParams.get("mode") === "ai";
 
   return (
-    <section className="bg-background pt-8 pb-5 border-b border-border/50">
+    <section className="bg-background pt-5 pb-4 sm:pt-8 sm:pb-5 border-b border-border/50">
       <div className="max-w-2xl mx-auto px-4">
         {/* Logo */}
         <div className="text-center mb-3">
           <h1
-            className="tracking-tight leading-none select-none"
-            style={{ color: BRAND, fontSize: "2.5rem", fontWeight: 800 }}
+            className="tracking-tight leading-none select-none text-[2rem] sm:text-[2.5rem]"
+            style={{ color: BRAND, fontWeight: 800 }}
           >
             SHOLOK
           </h1>
