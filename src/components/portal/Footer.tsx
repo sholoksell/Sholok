@@ -13,62 +13,59 @@ const Footer = () => {
                     {/* Brand */}
                     <div className="space-y-4">
                         <Link to="/" className="flex items-center gap-2">
-                            <div className="w-8 h-8 bg-portal-purple rounded-lg flex items-center justify-center text-white">
+                            <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center text-white">
                                 <span className="font-bold text-lg">S</span>
                             </div>
-                            <span className="text-xl font-bold">Sholok</span>
+                            <span className="text-xl font-bold text-white">Sholok</span>
                         </Link>
-                        <p className="text-sm text-gray-400 leading-relaxed">
+                        <p className="text-sm text-white/80 leading-relaxed">
                             {t("footerTagline")}
                         </p>
                         <div className="flex items-center gap-4">
-                            <a href="#" className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center hover:bg-portal-purple transition-colors"><Facebook className="w-4 h-4" /></a>
-                            <a href="#" className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center hover:bg-portal-purple transition-colors"><Twitter className="w-4 h-4" /></a>
-                            <a href="#" className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center hover:bg-portal-purple transition-colors"><Instagram className="w-4 h-4" /></a>
-                            <a href="#" className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center hover:bg-portal-purple transition-colors"><Youtube className="w-4 h-4" /></a>
+                            <a href="#" className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/40 transition-colors"><Facebook className="w-4 h-4 text-white" /></a>
+                            <a href="#" className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/40 transition-colors"><Twitter className="w-4 h-4 text-white" /></a>
+                            <a href="#" className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/40 transition-colors"><Instagram className="w-4 h-4 text-white" /></a>
+                            <a href="#" className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/40 transition-colors"><Youtube className="w-4 h-4 text-white" /></a>
                         </div>
                     </div>
 
                     {/* Categories */}
                     <div>
-                        <h4 className="font-bold mb-4">{t("categories")}</h4>
-                        <ul className="space-y-2 text-sm text-gray-400">
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("entertainment")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("sports")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("economy")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("webtoon")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("fashionBeauty")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("food")}</Link></li>
+                        <h4 className="font-bold mb-4 text-white">{t("categories")}</h4>
+                        <ul className="space-y-2 text-sm text-white/80">
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("entertainment")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("sports")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("economy")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("webtoon")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("fashionBeauty")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("food")}</Link></li>
                         </ul>
                     </div>
 
                     {/* Services */}
                     <div>
-                        <h4 className="font-bold mb-4">{t("services")}</h4>
-                        <ul className="space-y-2 text-sm text-gray-400">
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("blog")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("shopping")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("news")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("mail")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("maps")}</Link></li>
-                            <li><Link to="#" className="hover:text-portal-purple transition-colors">{t("webtoon")}</Link></li>
+                        <h4 className="font-bold mb-4 text-white">{t("services")}</h4>
+                        <ul className="space-y-2 text-sm text-white/80">
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("blog")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("shopping")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("news")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("mail")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("maps")}</Link></li>
+                            <li><Link to="#" className="hover:text-white transition-colors">{t("webtoon")}</Link></li>
                         </ul>
                     </div>
 
                     {/* Contact */}
                     <div>
-                        <h4 className="font-bold mb-4">{t("contact")}</h4>
-                        <ul className="space-y-4 text-sm text-gray-400">
+                        <h4 className="font-bold mb-4 text-white">{t("contact")}</h4>
+                        <ul className="space-y-4 text-sm text-white/80">
                             <li className="flex items-center gap-2">
-                                <Mail className="w-4 h-4 text-portal-purple" />
+                                <Mail className="w-4 h-4 text-white" />
                                 <span>support@sholok.com</span>
                             </li>
-
                         </ul>
                     </div>
                 </div>
-
-
             </div>
         </footer>
     );
