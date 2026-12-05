@@ -78,6 +78,12 @@ const MusicRedirect = () => {
   return null;
 };
 
+// Job Portal redirect component - redirects to Job Portal sub-app at /job-portal/
+const JobPortalRedirect = () => {
+  window.location.replace('/job-portal/');
+  return null;
+};
+
 // Lazy load other pages for better performance
 const SearchResults = lazy(() => import("./pages/SearchResults"));
 const News = lazy(() => import("./pages/News"));
@@ -151,6 +157,8 @@ const App = () => (
                 <Route path="/VideoPlatform/*" element={<TVRedirect />} />
                 <Route path="/music" element={<MusicRedirect />} />
                 <Route path="/music/*" element={<MusicRedirect />} />
+                <Route path="/job-portal" element={<JobPortalRedirect />} />
+                <Route path="/job-portal/*" element={<JobPortalRedirect />} />
                 <Route path="/dictionary" element={<Dictionary />} />
                 <Route path="/finance" element={<Finance />} />
                 <Route path="/sports" element={<SportsRedirect />} />
