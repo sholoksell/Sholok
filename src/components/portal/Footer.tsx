@@ -6,7 +6,7 @@ const Footer = () => {
     const { t } = useLanguage();
 
     return (
-        <footer className="bg-[#1a1f2c] text-white pt-16 pb-8 mt-12">
+        <footer className="text-white pt-16 pb-8 mt-12" style={{ background: "linear-gradient(135deg, #c0392b 0%, #e74c3c 40%, #e67e22 100%)" }}>
             <div className="max-w-7xl mx-auto px-4">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-12">
 
