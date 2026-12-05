@@ -15,7 +15,7 @@ const HomeHero = () => {
         <div className="text-center mb-3">
           <h1
             className="tracking-tight leading-none select-none"
-            style={{ color: BRAND, fontSize: "1.875rem", fontWeight: 800 }}
+            style={{ color: BRAND, fontSize: "2.5rem", fontWeight: 800 }}
           >
             SHOLOK
           </h1>
