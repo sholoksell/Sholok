@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -36,6 +36,10 @@ export default function Sidebar() {
   const { admin, logout } = useAuth();
   const { t, language, toggleLanguage } = useLanguage();
   const [collapsed, setCollapsed] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isShippingActive = location.pathname === '/shipping';
+  const [shippingOpen, setShippingOpen] = useState(isShippingActive);
 
   const menuItems = [
     { icon: LayoutDashboard, labelKey: 'dashboard',       path: '/dashboard' },
@@ -45,11 +49,12 @@ export default function Sidebar() {
     { icon: ShoppingCart,    labelKey: 'orders',           path: '/orders' },
     { icon: CreditCard,      labelKey: 'payments',         path: '/payments' },
     { icon: Truck,           labelKey: 'shipping',         path: '/shipping' },
-    { icon: Package,         labelKey: 'shipments',        path: '/shipments' },
+    { icon: PackageCheck,    labelKey: 'shipments',        path: '/shipments' },
     { icon: Store,           labelKey: 'vendors',          path: '/vendors' },
     { icon: LayoutDashboard, labelKey: 'vendorDashboard',  path: '/vendor-dashboard' },
     { icon: Warehouse,       labelKey: 'warehouses',       path: '/warehouses' },
     { icon: Truck,           labelKey: 'couriers',         path: '/couriers' },
+    { icon: MapPin,          labelKey: 'deliveryCoverage', path: '/delivery-coverage' },
     { icon: Salad,           labelKey: 'grocerySettings',  path: '/grocery-settings' },
     { icon: Wallet,          labelKey: 'codSettlement',    path: '/cod-settlement' },
     { icon: Tag,             labelKey: 'brands',           path: '/brands' },
@@ -88,23 +93,66 @@ export default function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-        {menuItems.map((item) => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200",
-                isActive
-                  ? "bg-sidebar-accent text-sidebar-primary"
-                  : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
-              )
-            }
-          >
-            <item.icon className="w-5 h-5 flex-shrink-0" />
-            {!collapsed && <span className="font-medium">{t(item.labelKey)}</span>}
-          </NavLink>
-        ))}
+        {menuItems.map((item) => {
+          if (item.path === '/shipping') {
+            return (
+              <div key="/shipping">
+                <button
+                  onClick={() => { setShippingOpen(o => !o); navigate('/shipping'); }}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 w-full",
+                    isShippingActive
+                      ? "bg-sidebar-accent text-sidebar-primary"
+                      : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                  )}
+                >
+                  <item.icon className="w-5 h-5 flex-shrink-0" />
+                  {!collapsed && (
+                    <>
+                      <span className="font-medium flex-1 text-left">{t(item.labelKey)}</span>
+                      <ChevronDown className={cn("w-4 h-4 transition-transform duration-200", shippingOpen && "rotate-180")} />
+                    </>
+                  )}
+                </button>
+                {!collapsed && shippingOpen && (
+                  <div className="ml-4 mt-1 space-y-0.5 border-l-2 border-sidebar-border pl-3">
+                    {[
+                      { label: '⌖ Delivery Areas',      section: 'areas' },
+                      { label: '৳ Rate Groups',          section: 'groups' },
+                      { label: '⇄ Area Assignment',      section: 'assignment' },
+                      { label: '▤ Assigned Area Rates',  section: 'assigned' },
+                    ].map(sub => (
+                      <button
+                        key={sub.section}
+                        onClick={() => navigate(`/shipping?section=${sub.section}`)}
+                        className="flex items-center w-full px-3 py-2 rounded-lg text-xs text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors"
+                      >
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+          return (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200",
+                  isActive
+                    ? "bg-sidebar-accent text-sidebar-primary"
+                    : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                )
+              }
+            >
+              <item.icon className="w-5 h-5 flex-shrink-0" />
+              {!collapsed && <span className="font-medium">{t(item.labelKey)}</span>}
+            </NavLink>
+          );
+        })}
       </nav>
 
       {/* User */}
