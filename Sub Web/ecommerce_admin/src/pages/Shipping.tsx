@@ -234,7 +234,7 @@ function parseSlabs(str?: string): WeightSlab[] {
 
 function slabText(slabs: WeightSlab[]) {
   if (!slabs.length) return '';
-  return slabs.map(s => `${s.upTo}kgâ†’à§³${s.charge}`).join(', ');
+  return slabs.map(s => `${s.upTo}kg→৳${s.charge}`).join(', ');
 }
 
 function rateForWeight(group: RateGroup, weightKg: number): number {
@@ -366,7 +366,7 @@ export default function Shipping() {
         <main style={{ marginLeft: 192, flex: 1, background: C.bg, minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ color: C.mutedFg, display: 'flex', alignItems: 'center', gap: 8 }}>
             <RefreshCw size={18} style={{ animation: 'spin 1s linear infinite' }} />
-            Loading delivery dataâ€¦
+            Loading delivery data…
           </div>
         </main>
         <style>{`@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}`}</style>
@@ -434,7 +434,7 @@ export default function Shipping() {
             onDelete={(id) => {
               const assignedCount = assignments.filter(a => a.groupId === id).length;
               if (assignedCount > 0) {
-                toast.error(`Cannot delete â€” ${assignedCount} area${assignedCount !== 1 ? 's are' : ' is'} assigned to this group. Remove assignments first.`);
+                toast.error(`Cannot delete — ${assignedCount} area${assignedCount !== 1 ? 's are' : ' is'} assigned to this group. Remove assignments first.`);
                 return;
               }
               const next = groups.filter(g => g.id !== id);
@@ -508,7 +508,7 @@ export default function Shipping() {
             const oldKey = areaModal.area?.key;
             if (areaModal.mode === 'edit' && oldKey) {
               try {
-                // Always use original key â€” only update display data, never change key
+                // Always use original key — only update display data, never change key
                 await api.post('/delivery-rates/area-overrides/custom', { key: oldKey, division: div, district: dist, area });
                 setCustomAreas(prev => {
                   const exists = prev.some(a => a.key === oldKey);
@@ -714,7 +714,7 @@ function DashboardSection({ totalAreas, assignedCount, groupCount, enabledCount,
       <div style={{ background: C.sidebar, padding: '28px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
         <div>
           <div style={{ color: C.sidebarMuted, fontSize: 11, letterSpacing: '0.1em', fontWeight: 600, marginBottom: 10 }}>
-            DELIVERY OPERATIONS Â· BANGLADESH
+            DELIVERY OPERATIONS · BANGLADESH
           </div>
           <div style={{ color: C.sidebarFg, fontSize: 22, fontWeight: 700, marginBottom: 4 }}>
             Good day. Let's keep every route moving.
@@ -726,7 +726,7 @@ function DashboardSection({ totalAreas, assignedCount, groupCount, enabledCount,
         <div style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 10, padding: '14px 22px', textAlign: 'center', flexShrink: 0 }}>
           <div style={{ color: C.sidebarMuted, fontSize: 10, letterSpacing: '0.1em', fontWeight: 600, marginBottom: 4 }}>DATASET VERIFIED</div>
           <div style={{ color: C.sidebarFg, fontSize: 22, fontWeight: 700, letterSpacing: '0.02em' }}>08 / {totalDistricts} / {totalAreas}</div>
-          <div style={{ color: C.sidebarMuted, fontSize: 11, marginTop: 2 }}>Divisions Â· districts Â· areas</div>
+          <div style={{ color: C.sidebarMuted, fontSize: 11, marginTop: 2 }}>Divisions · districts · areas</div>
         </div>
       </div>
 
@@ -818,7 +818,7 @@ function DashboardSection({ totalAreas, assignedCount, groupCount, enabledCount,
         <div style={{ color: C.primary, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', marginBottom: 4 }}>NATIONAL FOOTPRINT</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <div style={{ fontSize: 17, fontWeight: 700, color: C.fg }}>Delivery areas by division</div>
-          <div style={{ fontSize: 12, color: C.mutedFg }}>{totalAreas} total zones</div>
+          <div style={{ fontSize: 12, color: C.mutedFg }}>{totalAreas} total areas</div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 48px' }}>
           {divisionCounts.map(({ name, num, count }) => (
@@ -992,7 +992,7 @@ function AreasSection({ allEntries, statuses, customAreas, assignments, updateSt
 
       {/* Selection toolbar */}
       <div style={{ padding: '7px 24px', display: 'flex', alignItems: 'center', gap: 10, borderBottom: `1px solid ${C.border}`, background: selected.size > 0 ? C.secondary : 'transparent', fontSize: 13, flexWrap: 'wrap' }}>
-        <span style={{ color: C.mutedFg }}>{selected.size > 0 ? <strong style={{ color: C.primary }}>{selected.size} selected</strong> : '0 selected'} Â· {filtered.length} matching areas</span>
+        <span style={{ color: C.mutedFg }}>{selected.size > 0 ? <strong style={{ color: C.primary }}>{selected.size} selected</strong> : '0 selected'} · {filtered.length} matching areas</span>
         <div style={{ flex: 1 }} />
         <button className="dm-btn-ghost" style={{ fontSize: 12 }} onClick={selectPage}>Select page</button>
         {selected.size > 0 && <button className="dm-btn-ghost" style={{ fontSize: 12 }} onClick={clearSel}>Clear</button>}
@@ -1075,7 +1075,7 @@ function AreasSection({ allEntries, statuses, customAreas, assignments, updateSt
       {/* Pagination */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 24px', borderTop: `1px solid ${C.border}` }}>
         <span style={{ fontSize: 12, color: C.mutedFg }}>
-          {filtered.length > 0 ? `${(page - 1) * PAGE_SIZE + 1}â€“${Math.min(page * PAGE_SIZE, filtered.length)} of ${filtered.length} areas` : '0 areas'}
+          {filtered.length > 0 ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, filtered.length)} of ${filtered.length} areas` : '0 areas'}
         </span>
         {totalPages > 1 && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -1179,10 +1179,10 @@ function GroupsSection({ groups, updateGroups, assignments, onAdd, onEdit, onDel
                     </button>
                   </div>
 
-                  {/* Base delivery row â€” purple highlight */}
+                  {/* Base delivery row — purple highlight */}
                   <div style={{ margin: '0 14px', borderRadius: 6, background: `${C.primary}12`, border: `1px solid ${C.primary}22`, padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                    <span style={{ fontSize: 12, color: C.primary, fontWeight: 500 }}>Base delivery Â· 1 KG</span>
-                    <span style={{ fontSize: 16, fontWeight: 700, color: C.destructive }}>à§³{g.base}</span>
+                    <span style={{ fontSize: 12, color: C.primary, fontWeight: 500 }}>Base delivery · 1 KG</span>
+                    <span style={{ fontSize: 16, fontWeight: 700, color: C.destructive }}>৳{g.base}</span>
                   </div>
 
                   {/* KG grid */}
@@ -1191,27 +1191,27 @@ function GroupsSection({ groups, updateGroups, assignments, onAdd, onEdit, onDel
                       {slabs.map((sl, i) => (
                         <div key={i} style={{ padding: '8px 10px', background: C.muted, borderRight: `1px solid ${C.border}` }}>
                           <div style={{ fontSize: 10, color: C.mutedFg, fontWeight: 500, marginBottom: 3 }}>{sl.upTo} KG</div>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>à§³{sl.charge}</div>
+                          <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>৳{sl.charge}</div>
                         </div>
                       ))}
                       <div style={{ padding: '8px 10px', background: C.muted }}>
                         <div style={{ fontSize: 10, color: C.mutedFg, fontWeight: 500, marginBottom: 3 }}>Additional / KG</div>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>à§³{g.additional}</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>৳{g.additional}</div>
                       </div>
                     </div>
                   ) : (
                     <div style={{ margin: '0 14px 10px', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1, border: `1px solid ${C.border}`, borderRadius: 6, overflow: 'hidden' }}>
                       <div style={{ padding: '8px 10px', background: C.muted, borderRight: `1px solid ${C.border}` }}>
                         <div style={{ fontSize: 10, color: C.mutedFg, fontWeight: 500, marginBottom: 3 }}>2 KG</div>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>à§³{kg2}</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>৳{kg2}</div>
                       </div>
                       <div style={{ padding: '8px 10px', background: C.muted, borderRight: `1px solid ${C.border}` }}>
                         <div style={{ fontSize: 10, color: C.mutedFg, fontWeight: 500, marginBottom: 3 }}>3 KG</div>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>à§³{kg3}</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>৳{kg3}</div>
                       </div>
                       <div style={{ padding: '8px 10px', background: C.muted }}>
                         <div style={{ fontSize: 10, color: C.mutedFg, fontWeight: 500, marginBottom: 3 }}>Additional / KG</div>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>à§³{g.additional}</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: C.fg }}>৳{g.additional}</div>
                       </div>
                     </div>
                   )}
@@ -1235,7 +1235,7 @@ function GroupsSection({ groups, updateGroups, assignments, onAdd, onEdit, onDel
                       <button
                         className="dm-btn-ghost"
                         style={{ padding: '4px 6px', color: assignedCount > 0 ? C.mutedFg : C.destructive, opacity: assignedCount > 0 ? 0.4 : 1, cursor: assignedCount > 0 ? 'not-allowed' : 'pointer' }}
-                        title={assignedCount > 0 ? `Cannot delete â€” ${assignedCount} area${assignedCount !== 1 ? 's' : ''} assigned` : 'Delete'}
+                        title={assignedCount > 0 ? `Cannot delete — ${assignedCount} area${assignedCount !== 1 ? 's' : ''} assigned` : 'Delete'}
                         disabled={assignedCount > 0}
                         onClick={() => onDelete(g.id)}>
                         <Trash2 size={13} />
@@ -1251,11 +1251,11 @@ function GroupsSection({ groups, updateGroups, assignments, onAdd, onEdit, onDel
 
       {/* Formula info */}
       <div style={{ margin: '0 24px 24px', border: `1px solid ${C.border}`, borderRadius: 8, padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-        <span style={{ fontSize: 18, flexShrink: 0, color: '#c0392b', fontWeight: 700 }}>à§³</span>
+        <span style={{ fontSize: 18, flexShrink: 0, color: '#c0392b', fontWeight: 700 }}>৳</span>
         <div>
           <div style={{ fontWeight: 600, fontSize: 13, color: C.fg, marginBottom: 2 }}>How delivery charges are calculated</div>
           <div style={{ fontSize: 12, color: C.mutedFg }}>
-            Base rate + Additional per KG Ã— (weight âˆ’ 1).{' '}
+            Base rate + Additional per KG × (weight − 1).{' '}
             <span style={{ color: '#e07020' }}>A matching weight slab takes precedence over the formula.</span>
           </div>
         </div>
@@ -1415,8 +1415,8 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
             options={filterGeoDivision
               ? (dynamicDistricts[filterGeoDivision] || BD_DISTRICTS[filterGeoDivision] || []).map(d => ({ value: d, label: d }))
               : Object.entries(dynamicDistricts).length > 0
-                ? Object.entries(dynamicDistricts).flatMap(([div, dists]) => dists.map(d => ({ value: d, label: `${d} Â· ${div}` })))
-                : Object.entries(BD_DISTRICTS).flatMap(([div, dists]) => dists.map(d => ({ value: d, label: `${d} Â· ${div}` })))
+                ? Object.entries(dynamicDistricts).flatMap(([div, dists]) => dists.map(d => ({ value: d, label: `${d} · ${div}` })))
+                : Object.entries(BD_DISTRICTS).flatMap(([div, dists]) => dists.map(d => ({ value: d, label: `${d} · ${div}` })))
             }
             onChange={v => { setFilterDist(v); setChecked(new Set()); }} />
         </div>
@@ -1492,7 +1492,7 @@ function AssignSection({ allEntries, groups, assignments, statuses, updateAssign
                   <input type="checkbox" checked={isSel} style={{ cursor: 'pointer', flexShrink: 0 }} onChange={() => toggleCheck(e.key)} onClick={ev => ev.stopPropagation()} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 13, color: C.fg, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.area}</div>
-                    <div style={{ fontSize: 11, color: C.mutedFg }}>{e.division} Â· {e.district}</div>
+                    <div style={{ fontSize: 11, color: C.mutedFg }}>{e.division} · {e.district}</div>
                   </div>
                   {isAssignedHere ? (
                     <span style={{ fontSize: 11, color: C.mutedFg, flexShrink: 0 }}>Assigned</span>
@@ -1628,7 +1628,7 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
   };
 
   const exportCsv = () => {
-    const rows: string[][] = [['Store/Group','Group','Division','District','Delivery Area','BaseÂ·1KG','2KG','3KG']];
+    const rows: string[][] = [['Store/Group','Group','Division','District','Delivery Area','Base·1KG','2KG','3KG']];
     for (const a of filtered) {
       const grp = groups.find(g => g.id === a.groupId);
       const base = a.baseOverride ?? grp?.base ?? 0;
@@ -1686,7 +1686,7 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
 
       {/* Selection toolbar */}
       <div style={{ padding: '7px 24px', display: 'flex', alignItems: 'center', gap: 10, borderTop: `1px solid ${C.border}`, borderBottom: `1px solid ${C.border}`, fontSize: 13, flexWrap: 'wrap' }}>
-        <span style={{ color: C.mutedFg }}><strong style={{ color: selected.size > 0 ? C.primary : C.fg }}>{selected.size} selected</strong> Â· {filtered.length} assignments</span>
+        <span style={{ color: C.mutedFg }}><strong style={{ color: selected.size > 0 ? C.primary : C.fg }}>{selected.size} selected</strong> · {filtered.length} assignments</span>
         <div style={{ flex: 1 }} />
         <button className="dm-btn-ghost" style={{ fontSize: 12 }} onClick={selectPage} disabled={display.length === 0}>Select page</button>
         {selected.size > 0 && <button className="dm-btn-ghost" style={{ fontSize: 12 }} onClick={clearSel}>Clear</button>}
@@ -1705,7 +1705,7 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
                 <input ref={cbRef} type="checkbox" checked={pageAllSel} style={{ cursor: 'pointer' }}
                   onChange={e => e.target.checked ? selectPage() : clearSel()} />
               </th>
-              {([['store','Store'],['group','Group'],['division','Division'],['district','District'],['area','Delivery area'],['base','Base Â· 1 KG']] as [RateSortCol, string][]).map(([col, label]) => (
+              {([['store','Store'],['group','Group'],['division','Division'],['district','District'],['area','Delivery area'],['base','Base · 1 KG']] as [RateSortCol, string][]).map(([col, label]) => (
                 <th key={col} onClick={() => toggleSort(col)} style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
                   {label}<SortIcon col={col} />
                 </th>
@@ -1735,11 +1735,11 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
                   <td style={{ color: C.primary }}>{a.district}</td>
                   <td style={{ fontWeight: 600 }}>{a.area}</td>
                   <td>
-                    <span style={{ color: hasOverride ? C.primary : C.fg, fontWeight: hasOverride ? 700 : 400 }}>à§³{base}</span>
+                    <span style={{ color: hasOverride ? C.primary : C.fg, fontWeight: hasOverride ? 700 : 400 }}>৳{base}</span>
                     {hasOverride && <span style={{ marginLeft: 4, fontSize: 10, color: '#e07020' }}>override</span>}
                   </td>
-                  <td style={{ color: C.mutedFg }}>à§³{r2}</td>
-                  <td style={{ color: C.mutedFg }}>à§³{r3}</td>
+                  <td style={{ color: C.mutedFg }}>৳{r2}</td>
+                  <td style={{ color: C.mutedFg }}>৳{r3}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 4 }}>
                       <button className="dm-btn-ghost" style={{ padding: '4px 8px', fontSize: 12 }} title="Edit override" onClick={() => onOverride(a)}>
@@ -1767,7 +1767,7 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
 
       {/* Pagination footer */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 24px', borderTop: `1px solid ${C.border}`, flexWrap: 'wrap', gap: 8 }}>
-        <span style={{ fontSize: 12, color: C.mutedFg }}>Showing <strong>{start}â€“{end}</strong> of <strong>{filtered.length}</strong></span>
+        <span style={{ fontSize: 12, color: C.mutedFg }}>Showing <strong>{start}–{end}</strong> of <strong>{filtered.length}</strong></span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 12, color: C.mutedFg }}>Rows</span>
           <select className="dm-input" style={{ width: 70, padding: '4px 8px' }} value={pageSize}
@@ -1799,7 +1799,7 @@ function RatesSection({ assignments, groups, initGroupId, onOverride, onRemoveOv
                 disabled={removing}
                 onClick={confirmDoRemove}
               >
-                {removing ? 'Removingâ€¦' : `Remove ${confirmRemove.keys.length}`}
+                {removing ? 'Removing…' : `Remove ${confirmRemove.keys.length}`}
               </button>
             </div>
           </div>
@@ -1836,7 +1836,7 @@ function BackupSection({ groups, assignments, statuses, customAreas, onImport }:
         const data = JSON.parse(ev.target?.result as string);
         onImport(data);
         toast.success('Backup imported successfully');
-      } catch { toast.error('Invalid JSON file â€” make sure this is a Sholok backup'); }
+      } catch { toast.error('Invalid JSON file — make sure this is a Sholok backup'); }
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -1969,12 +1969,12 @@ function BackupSection({ groups, assignments, statuses, customAreas, onImport }:
           <div style={{ color: C.primary, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', marginBottom: 4 }}>SERVER BACKUP</div>
           <div style={{ fontWeight: 700, fontSize: 17, color: C.fg, marginBottom: 4 }}>Save to database</div>
           <p style={{ fontSize: 13, color: C.mutedFg, marginBottom: 16, lineHeight: 1.5 }}>
-            Saves a snapshot of all rate groups, assignments, and area settings to the server database â€” accessible from any device.
+            Saves a snapshot of all rate groups, assignments, and area settings to the server database — accessible from any device.
           </p>
           <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
             <input className="dm-input" value={backupLabel} onChange={e => setBackupLabel(e.target.value)} placeholder="Label (e.g. Before Q2 rate update)" style={{ flex: 1 }} />
             <button className="dm-btn-primary" onClick={saveToDb} disabled={savingBackup} style={{ whiteSpace: 'nowrap' }}>
-              {savingBackup ? 'Savingâ€¦' : <><Download size={14} /> Save backup</>}
+              {savingBackup ? 'Saving…' : <><Download size={14} /> Save backup</>}
             </button>
           </div>
           {dbBackups.length > 0 && (
@@ -1986,10 +1986,10 @@ function BackupSection({ groups, assignments, statuses, customAreas, onImport }:
                 <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: `1px solid ${C.border}22` }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13, fontWeight: 500, color: C.fg }}>{b.label}</div>
-                    <div style={{ fontSize: 11, color: C.mutedFg }}>{new Date(b.created_at).toLocaleString()} Â· {Math.round((b.size_bytes || 0) / 1024)} KB</div>
+                    <div style={{ fontSize: 11, color: C.mutedFg }}>{new Date(b.created_at).toLocaleString()} · {Math.round((b.size_bytes || 0) / 1024)} KB</div>
                   </div>
                   <button className="dm-btn-ghost" style={{ fontSize: 12, color: C.primary }} onClick={() => restoreFromDb(b.id)} disabled={restoringId === b.id}>
-                    {restoringId === b.id ? 'Restoringâ€¦' : 'Restore'}
+                    {restoringId === b.id ? 'Restoring…' : 'Restore'}
                   </button>
                   <button className="dm-btn-ghost" style={{ padding: '5px 7px', color: '#c0392b' }} onClick={() => deleteDbBackup(b.id)}><Trash2 size={13} /></button>
                 </div>
@@ -2229,7 +2229,7 @@ function DivisionModal({ division, onClose, onSave }: {
           <input className="dm-input" value={divName} onChange={e => setDivName(e.target.value)} placeholder="Enter division name" autoFocus />
         </div>
         <div style={{ fontSize: 12, color: '#e07020', background: '#fff8f0', border: '1px solid #f0c080', borderRadius: 6, padding: '8px 12px' }}>
-          This will rename the division everywhere â€” all areas, assignments, and rate overrides will update automatically.
+          This will rename the division everywhere — all areas, assignments, and rate overrides will update automatically.
         </div>
       </div>
     </DialogFrame>
@@ -2362,7 +2362,7 @@ function GroupModal({ mode, initial, onClose, onSave, totalGroups, storeOptions 
                   return (
                     <div key={kg} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontSize: 13, color: C.mutedFg }}>{kg} KG</span>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: slabMatch ? C.primary : C.fg }}>à§³{charge}</span>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: slabMatch ? C.primary : C.fg }}>৳{charge}</span>
                       {slabMatch && <span style={{ fontSize: 10, color: C.primary, fontWeight: 600 }}>slab</span>}
                     </div>
                   );
@@ -2399,19 +2399,19 @@ function OverrideModal({ assignment, groups, onClose, onSave }: {
   };
 
   return (
-    <DialogFrame title={`Override Rate â€” ${assignment.area}`} onClose={onClose}
+    <DialogFrame title={`Override Rate — ${assignment.area}`} onClose={onClose}
       footer={<><button className="dm-btn-outline" onClick={onClose}>Cancel</button><button className="dm-btn-primary" onClick={handleSave}>Save Override</button></>}>
       <div style={{ marginBottom: 16, padding: '10px 12px', background: C.secondary, borderRadius: 8, fontSize: 12, color: C.secondaryFg }}>
-        Group: <strong>{grp?.name || assignment.groupId}</strong> Â· Default: à§³{grp?.base}/{grp?.additional}/kg
+        Group: <strong>{grp?.name || assignment.groupId}</strong> · Default: ৳{grp?.base}/{grp?.additional}/kg
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
-            <label className="dm-label">Override Base (à§³)</label>
+            <label className="dm-label">Override Base (৳)</label>
             <input className="dm-input" type="number" value={base} onChange={e => setBase(e.target.value)} />
           </div>
           <div>
-            <label className="dm-label">Override Extra/kg (à§³)</label>
+            <label className="dm-label">Override Extra/kg (৳)</label>
             <input className="dm-input" type="number" value={additional} onChange={e => setAdditional(e.target.value)} />
           </div>
         </div>
@@ -2430,12 +2430,12 @@ function SwitchGroupModal({ assignment, groups, onClose, onSave }: {
 }) {
   const [sel, setSel] = useState(assignment.groupId);
   return (
-    <DialogFrame title={`Switch Group â€” ${assignment.area}`} onClose={onClose}
+    <DialogFrame title={`Switch Group — ${assignment.area}`} onClose={onClose}
       footer={<><button className="dm-btn-outline" onClick={onClose}>Cancel</button><button className="dm-btn-primary" onClick={() => { if (sel) onSave(sel); }}>Switch</button></>}>
       <div>
         <label className="dm-label">Select Rate Group</label>
         <select className="dm-input" value={sel} onChange={e => setSel(e.target.value)}>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.name} â€” à§³{g.base} base, à§³{g.additional}/kg</option>)}
+          {groups.map(g => <option key={g.id} value={g.id}>{g.name} — ৳{g.base} base, ৳{g.additional}/kg</option>)}
         </select>
       </div>
     </DialogFrame>
