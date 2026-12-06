@@ -15,6 +15,7 @@ import {
   ArrowLeft, Printer, FileText, Truck, StickyNote, X, Package,
   MapPin, Phone, Mail, User, CreditCard, ChevronDown,
   CheckCircle, Clock, Edit, RefreshCw, ExternalLink, AlertCircle,
+  Bell, ArrowUpDown, ArrowRight,
 } from 'lucide-react';
 import TakaIcon from '@/components/TakaIcon';
 
@@ -240,6 +241,12 @@ export default function OrderDetails() {
   const [shipType, setShipType] = useState('Sholok Fulfillment');
   const [shipWeight, setShipWeight] = useState('');
   const [shipPackages, setShipPackages] = useState('1');
+
+  // Customer Info modal
+  const [customerInfoOpen, setCustomerInfoOpen] = useState(false);
+
+  // Invoice modal
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
 
   // ── Load order ───────────────────────────────────────────────────────────
 
@@ -623,7 +630,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <Button size="sm" variant="outline" onClick={openInvoice}>
                 <Printer className="w-3.5 h-3.5 mr-1.5" /> Print
               </Button>
-              <Button size="sm" variant="outline" onClick={openInvoice}>
+              <Button size="sm" variant="outline" onClick={() => setInvoiceModalOpen(true)}>
                 <FileText className="w-3.5 h-3.5 mr-1.5" /> Invoice
               </Button>
               <Button size="sm" onClick={() => {
@@ -636,7 +643,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <Button size="sm" variant="outline" onClick={() => {
                 setPendingStatus(order.status);
                 setStatusNote(`Your Sholok order #${order.orderNumber} status has been updated.`);
-                setStatusNotifyEmail(true); setStatusNotifySms(true); setStatusNotifyPush(false);
+                setStatusNotifyEmail(true); setStatusNotifySms(true); setStatusNotifyPush(true);
                 setStatusModalOpen(true);
               }}>
                 Change Status
@@ -677,9 +684,14 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
           {/* Customer Information */}
           <Card className="glass-card border-border">
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <User className="w-4 h-4 text-primary" /> Customer Information
-              </CardTitle>
+              <div className="flex justify-between items-center">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <User className="w-4 h-4 text-primary" /> Customer Information
+                </CardTitle>
+                <Button size="sm" variant="outline" onClick={() => setCustomerInfoOpen(true)}>
+                  <User className="w-3 h-3 mr-1" /> View Customer
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <div className="flex items-center gap-2">
@@ -1279,7 +1291,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               {[
                 { label: 'Packing Slips', sub: `${shipments.length || 1} Packing Slips — 1 per Shipment`, emoji: '📦', view: openPackingSlip, print: openPackingSlip },
                 { label: 'Shipping Labels', sub: `${shipments.length || 1} Shipping Labels — 1 per Shipment`, emoji: '🏷️', view: openShippingLabel, print: openShippingLabel },
-                { label: 'Order Invoices', sub: `${shipments.length || 1} Invoices`, emoji: '📄', view: openInvoice, print: openInvoice },
+                { label: 'Order Invoices', sub: `${shipments.length || 1} Invoices`, emoji: '📄', view: () => setInvoiceModalOpen(true), print: openInvoice },
                 { label: 'Payment Records', sub: `1 customer payment record + ${shipments.length} fulfillment records`, emoji: '💳', view: openInvoice, print: openInvoice },
               ].map((doc, i) => (
                 <div key={i} className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/20 transition-colors">
@@ -1308,39 +1320,52 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
         </div>
       </div>
 
-      {/* ── Change Status Modal ──────────────────────────────────────────────── */}
+      {/* ── Change Order Status Modal ────────────────────────────────────────── */}
       <Dialog open={statusModalOpen} onOpenChange={setStatusModalOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Change Order Status</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 text-sm">
+        <DialogContent className="max-w-md p-0 overflow-hidden gap-0">
+          {/* Custom header */}
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
+            <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+              <ArrowUpDown className="w-4 h-4 text-foreground" />
+            </div>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1.5">New Status</label>
+              <h2 className="font-semibold text-base">Change Order Status</h2>
+              <p className="text-xs text-muted-foreground">Order #{order.orderNumber}</p>
+            </div>
+            <button onClick={() => setStatusModalOpen(false)} className="ml-auto p-1 rounded hover:bg-muted transition-colors">
+              <X className="w-4 h-4 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="p-5 space-y-4 text-sm">
+            {/* Notification alert */}
+            <div className="flex items-start gap-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg px-3 py-2.5">
+              <Bell className="w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-xs text-yellow-800 dark:text-yellow-300">Customer Notification</p>
+                <p className="text-xs text-yellow-700 dark:text-yellow-400 mt-0.5">Changing the order status can notify the customer immediately.</p>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1.5">New Order Status</label>
               <select
                 value={pendingStatus}
                 onChange={e => setPendingStatus(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-border bg-secondary text-foreground text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm"
               >
                 {ALL_ORDER_STATUSES.map(s => (
                   <option key={s} value={s}>{statusConfig[s]?.label}</option>
                 ))}
               </select>
             </div>
-            <div className="rounded-md bg-muted/40 px-3 py-2 text-xs">
-              <span className="font-medium">{sCfg.label}</span>
-              <span className="mx-2 text-muted-foreground">→</span>
-              <span className="font-medium">{statusConfig[pendingStatus]?.label || pendingStatus}</span>
-            </div>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-2">Notify Customer Via</label>
-              <div className="flex gap-4">
+              <label className="text-xs font-semibold text-muted-foreground block mb-2">Notify Customer</label>
+              <div className="grid grid-cols-3 gap-2">
                 {([['Email', statusNotifyEmail, setStatusNotifyEmail],
                    ['SMS', statusNotifySms, setStatusNotifySms],
                    ['Push', statusNotifyPush, setStatusNotifyPush]] as const).map(([label, val, setter]) => (
-                  <label key={label} className="flex items-center gap-1.5 cursor-pointer text-sm">
-                    <input type="checkbox" checked={val} onChange={e => (setter as any)(e.target.checked)} className="rounded" />
-                    {label}
+                  <label key={label} className={`flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-colors ${val ? 'border-primary/50 bg-primary/5' : 'border-border'}`}>
+                    <input type="checkbox" checked={val} onChange={e => (setter as any)(e.target.checked)} className="accent-primary w-3.5 h-3.5" />
+                    <span className="text-sm font-medium">{label}</span>
                   </label>
                 ))}
               </div>
@@ -1348,20 +1373,33 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
             <div>
               <label className="text-xs font-semibold text-muted-foreground block mb-1">Customer Message</label>
               <textarea
-                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none h-16 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none h-20 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 value={statusNote} onChange={e => setStatusNote(e.target.value)}
               />
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setStatusModalOpen(false)}>Cancel</Button>
-            <Button
-              onClick={() => handleUpdateStatus(pendingStatus)}
-              disabled={pendingStatus === order.status}
-            >
-              Update Status
-            </Button>
-          </DialogFooter>
+          {/* Footer */}
+          <div className="border-t border-border">
+            <div className="px-5 py-2 bg-muted/30 text-xs">
+              Current status: <span className="font-semibold text-primary">{sCfg.label}</span>
+              <span className="mx-1.5 text-muted-foreground">→</span>
+              New status: <span className="font-semibold text-primary">{statusConfig[pendingStatus]?.label || pendingStatus}</span>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-3">
+              <Button variant="outline" onClick={() => {
+                setPendingStatus(order.status);
+                setStatusNote(`Your Sholok order #${order.orderNumber} status has been updated.`);
+                setStatusNotifyEmail(true); setStatusNotifySms(true); setStatusNotifyPush(true);
+              }}>Reset</Button>
+              <Button variant="outline" onClick={() => setStatusModalOpen(false)}>Cancel</Button>
+              <Button
+                className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white"
+                onClick={() => handleUpdateStatus(pendingStatus)}
+              >
+                Save &amp; Notify Customer
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -1410,33 +1448,38 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
       {/* ── Edit Delivery Address Modal ────────────────────────────────────── */}
       <Dialog open={editAddrOpen} onOpenChange={setEditAddrOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MapPin className="w-4 h-4" /> Change Delivery Address
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 text-sm">
-            {/* Current address preview */}
-            {addr && (
-              <div className="rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 text-xs text-red-700 dark:text-red-300">
-                <div className="font-semibold mb-0.5">Current Address</div>
-                <div>{[addr.name, addr.phone, addr.street, addr.city, addr.state].filter(Boolean).join(' · ')}</div>
-              </div>
-            )}
+        <DialogContent className="max-w-lg max-h-[92vh] overflow-y-auto p-0 gap-0">
+          {/* Custom header */}
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-border flex-shrink-0">
+            <div className="w-9 h-9 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center flex-shrink-0">
+              <MapPin className="w-4 h-4 text-red-600" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base">Change Delivery Address</h2>
+              <p className="text-xs text-muted-foreground">Order #{order.orderNumber}</p>
+            </div>
+            <button onClick={() => setEditAddrOpen(false)} className="ml-auto p-1 rounded hover:bg-muted transition-colors">
+              <X className="w-4 h-4 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="p-5 space-y-4 text-sm">
+            {/* Info box */}
+            <div className="rounded-lg bg-muted/50 border border-border px-3 py-2.5 text-xs text-muted-foreground">
+              Admin can update the delivery destination below. After saving the new address, the Customer Notification composer will open so the Customer can be informed via Email, SMS and/or Push Notification.
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Recipient Name *</label>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Recipient Name</label>
                 <Input value={addrName} onChange={e => setAddrName(e.target.value)} placeholder="Full name" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Mobile Number *</label>
-                <Input value={addrPhone} onChange={e => setAddrPhone(e.target.value)} placeholder="01XXXXXXXXX" />
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Mobile Number</label>
+                <Input value={addrPhone} onChange={e => setAddrPhone(e.target.value)} placeholder="+880 1XXXXXXXXX" />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Division</label>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Division / Region</label>
                 <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
                   value={addrDivision}
                   onChange={e => { setAddrDivision(e.target.value); setAddrDistrict(''); setAddrArea(''); }}>
@@ -1445,7 +1488,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                 </select>
               </div>
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">District</label>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">City / District</label>
                 <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
                   value={addrDistrict} disabled={!addrDivision}
                   onChange={e => { setAddrDistrict(e.target.value); setAddrArea(''); }}>
@@ -1453,56 +1496,73 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                   {getDistricts(addrDivision).map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Area / Thana</label>
-                <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
-                  value={addrArea} disabled={!addrDistrict}
-                  onChange={e => setAddrArea(e.target.value)}>
-                  <option value="">Select…</option>
-                  {getAreas(addrDivision, addrDistrict).map(a => <option key={a} value={a}>{a}</option>)}
-                </select>
-              </div>
             </div>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">House / Flat / Road</label>
-              <textarea className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none h-14 focus:outline-none focus:ring-2 focus:ring-primary/30"
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Area</label>
+              <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
+                value={addrArea} disabled={!addrDistrict}
+                onChange={e => setAddrArea(e.target.value)}>
+                <option value="">Select…</option>
+                {getAreas(addrDivision, addrDistrict).map(a => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Address</label>
+              <textarea className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none h-16 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 placeholder="House #, Road #, Area details"
                 value={addrStreet} onChange={e => setAddrStreet(e.target.value)} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Postcode</label>
-                <Input value={addrZip} onChange={e => setAddrZip(e.target.value)} placeholder="1216" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Address Type</label>
-                <div className="flex gap-4 mt-2">
-                  {(['HOME','OFFICE'] as const).map(t => (
-                    <label key={t} className="flex items-center gap-1.5 cursor-pointer text-sm">
-                      <input type="radio" name="addrTypeOD" checked={addrType === t} onChange={() => setAddrType(t)} />
-                      {t}
-                    </label>
-                  ))}
-                </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-2">Select a label for effective delivery</label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['OFFICE','HOME'] as const).map(t => (
+                  <label key={t} className={`flex items-center gap-2 px-4 py-2.5 border rounded-lg cursor-pointer transition-colors ${addrType === t ? 'border-primary/50 bg-primary/5' : 'border-border'}`}>
+                    <input type="radio" name="addrTypeOD" checked={addrType === t} onChange={() => setAddrType(t)} className="accent-primary" />
+                    <span className="text-sm font-medium">{t}</span>
+                  </label>
+                ))}
               </div>
             </div>
-            {/* New address preview */}
-            {(addrDistrict || addrStreet) && (
-              <div className="rounded-md bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 px-3 py-2 text-xs text-green-700 dark:text-green-300">
-                <div className="font-semibold mb-0.5">New Address</div>
-                <div>{[addrName, addrPhone, addrStreet, addrArea, addrDistrict, addrDivision].filter(Boolean).join(', ')}</div>
+            {/* Two-column address preview */}
+            <div className="flex items-stretch gap-2">
+              <div className="flex-1 rounded-lg border-2 border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/10 p-3 text-xs space-y-0.5">
+                <p className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-wider mb-1.5">Current Address</p>
+                <p><span className="text-muted-foreground">Recipient:</span> {addr?.name || customerName()}</p>
+                <p><span className="text-muted-foreground">Mobile:</span> {addr?.phone || '—'}</p>
+                {addr?.street && <p>{addr.street}</p>}
+                {(addr as any)?.area && <p><span className="text-muted-foreground">Area:</span> {(addr as any).area}</p>}
+                <p><span className="text-muted-foreground">City / District:</span> {addr?.city || '—'}</p>
+                <p><span className="text-muted-foreground">Division:</span> {addr?.state || '—'}</p>
+                <p><span className="text-muted-foreground">Label:</span> {(addr as any)?.addressType || 'HOME'}</p>
               </div>
-            )}
+              <div className="flex items-center flex-shrink-0">
+                <div className="w-7 h-7 rounded-full bg-green-500 flex items-center justify-center">
+                  <ArrowRight className="w-3.5 h-3.5 text-white" />
+                </div>
+              </div>
+              <div className="flex-1 rounded-lg border-2 border-green-300 dark:border-green-700 bg-green-50 dark:bg-green-900/10 p-3 text-xs space-y-0.5">
+                <p className="text-[10px] font-bold text-green-600 dark:text-green-400 uppercase tracking-wider mb-1.5">New Address</p>
+                <p><span className="text-muted-foreground">Recipient:</span> {addrName || addr?.name || customerName()}</p>
+                <p><span className="text-muted-foreground">Mobile:</span> {addrPhone || addr?.phone || '—'}</p>
+                {addrStreet && <p>{addrStreet}</p>}
+                {addrArea && <p><span className="text-muted-foreground">Area:</span> {addrArea}</p>}
+                <p><span className="text-muted-foreground">City / District:</span> {addrDistrict || addr?.city || '—'}</p>
+                <p><span className="text-muted-foreground">Division:</span> {addrDivision || addr?.state || '—'}</p>
+                <p><span className="text-muted-foreground">Label:</span> {addrType}</p>
+              </div>
+            </div>
           </div>
-          <DialogFooter>
+          <div className="border-t border-border flex justify-end gap-2 px-5 py-3">
+            <Button variant="outline" onClick={() => openEditAddr()}>Reset</Button>
             <Button variant="outline" onClick={() => setEditAddrOpen(false)}>Cancel</Button>
             <Button
+              className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white"
               onClick={handleSaveAddressEnhanced}
               disabled={editAddrSaving || !addrName.trim() || !addrPhone.trim()}
             >
-              {editAddrSaving ? 'Saving…' : 'Save Address'}
+              {editAddrSaving ? 'Saving…' : 'Save Address & Notify'}
             </Button>
-          </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -1614,6 +1674,179 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               {createShipLoading ? 'Creating…' : 'Create Shipment'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Customer Information Modal ──────────────────────────────────────── */}
+      <Dialog open={customerInfoOpen} onOpenChange={setCustomerInfoOpen}>
+        <DialogContent className="max-w-xl p-0 gap-0">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
+            <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+              <User className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base">Customer — {customerName()}</h2>
+              <p className="text-xs text-primary">Order #{order.orderNumber}</p>
+            </div>
+            <button onClick={() => setCustomerInfoOpen(false)} className="ml-auto p-1 rounded hover:bg-muted transition-colors">
+              <X className="w-4 h-4 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="p-5 grid grid-cols-2 gap-5 text-sm">
+            {/* Left: Customer Info */}
+            <div>
+              <p className="font-semibold text-sm mb-3">Customer Information</p>
+              <div className="space-y-2.5">
+                {[
+                  { label: 'Name', value: customerName() },
+                  { label: 'Customer ID', value: (typeof order.customerId === 'object' && order.customerId ? (order.customerId as any)._id : order.customerId) || 'CUS-000000' },
+                  { label: 'Mobile', value: (typeof order.customerId === 'object' ? (order.customerId as any)?.phone : null) || addr?.phone || '—' },
+                  { label: 'Email', value: (typeof order.customerId === 'object' ? (order.customerId as any)?.email : null) || 'customer@example.com' },
+                ].map(({ label, value }) => (
+                  <div key={label} className="flex justify-between items-baseline border-b border-border pb-2">
+                    <span className="text-muted-foreground text-xs">{label}</span>
+                    <span className="font-medium text-xs text-right max-w-[55%] break-all">{value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {/* Right: Delivery & Order */}
+            <div>
+              <p className="font-semibold text-sm mb-3">Delivery &amp; Order</p>
+              <div className="space-y-2.5">
+                {[
+                  { label: 'Recipient', value: addr?.name || customerName() },
+                  { label: 'Address', value: [addr?.street, addr?.area && `Area: ${(addr as any).area}`, addr?.city && `City / District: ${addr.city}`, addr?.state && `Division: ${addr.state}`, addr?.zipCode && `Postcode: ${addr.zipCode}`, (addr as any)?.addressType && `Label: ${(addr as any).addressType}`].filter(Boolean).join('\n') },
+                  { label: 'Current Order', value: `#${order.orderNumber}` },
+                  { label: 'Order Status', value: sCfg.label },
+                ].map(({ label, value }) => (
+                  <div key={label} className="flex justify-between items-baseline border-b border-border pb-2 gap-2">
+                    <span className="text-muted-foreground text-xs flex-shrink-0">{label}</span>
+                    <span className="font-medium text-xs text-right whitespace-pre-line">{value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="border-t border-border flex justify-end gap-2 px-5 py-3">
+            <Button variant="outline" onClick={() => setCustomerInfoOpen(false)}>Close</Button>
+            <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={openInvoice}>
+              <Printer className="w-3.5 h-3.5 mr-1.5" /> Print
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Invoice Modal ──────────────────────────────────────────────────────── */}
+      <Dialog open={invoiceModalOpen} onOpenChange={setInvoiceModalOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0 gap-0">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-border flex-shrink-0">
+            <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base">Invoice — #{order.orderNumber}</h2>
+              <p className="text-xs text-muted-foreground">Order #{order.orderNumber}</p>
+            </div>
+            <button onClick={() => setInvoiceModalOpen(false)} className="ml-auto p-1 rounded hover:bg-muted transition-colors">
+              <X className="w-4 h-4 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="p-6">
+            <div className="border border-border rounded-xl p-6 bg-white dark:bg-card text-sm">
+              {/* Invoice header */}
+              <div className="flex justify-between items-start border-b border-border pb-5 mb-5">
+                <div className="text-2xl font-black tracking-widest text-primary">SHOLOK</div>
+                <div className="text-right">
+                  <p className="text-2xl font-bold text-foreground">INVOICE</p>
+                  <p className="text-orange-500 font-semibold text-sm mt-1">Order #{order.orderNumber}</p>
+                </div>
+              </div>
+              {/* Customer + Invoice details */}
+              <div className="grid grid-cols-2 gap-6 mb-6">
+                <div className="border border-border rounded-lg p-3">
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Customer Details</p>
+                  <p className="font-semibold">{addr?.name || customerName()}</p>
+                  {typeof order.customerId === 'object' && order.customerId && (
+                    <p className="text-xs text-muted-foreground">Customer ID: {(order.customerId as any)._id || '—'}</p>
+                  )}
+                  <p className="text-xs mt-1">
+                    {[addr?.street, (addr as any)?.area && `Area: ${(addr as any).area}`, addr?.city && `City / District: ${addr.city}, Division: ${addr?.state}`, (addr as any)?.addressType && `Label: ${(addr as any).addressType}`].filter(Boolean).join('\n')}
+                  </p>
+                  <p className="text-xs mt-0.5">Bangladesh</p>
+                  <p className="text-xs mt-0.5">{addr?.phone}</p>
+                </div>
+                <div className="border border-border rounded-lg p-3">
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Invoice Details</p>
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between"><span className="text-muted-foreground">Order ID:</span><span className="font-semibold">{order.orderNumber}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Order Date:</span><span>{fmtDateTime(order.createdAt)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Payment Method:</span><span>{order.paymentMethod?.replace(/_/g, ' ') || 'Cash on Delivery'}</span></div>
+                    <div className="flex justify-between items-center"><span className="text-muted-foreground">Payment Status:</span>
+                      <span className={`text-xs px-2 py-0.5 rounded ${pCfg.className}`}>{pCfg.label}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              {/* Items table */}
+              <table className="w-full text-xs mb-5">
+                <thead>
+                  <tr className="border-b border-border">
+                    {['#','Item Description','Variant','Qty','Unit Price','Amount'].map(h => (
+                      <th key={h} className={`py-2 font-semibold text-muted-foreground text-[10px] uppercase ${h === '#' ? 'text-left w-6' : h === 'Variant' || h === 'Item Description' ? 'text-left' : 'text-right'}`}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {order.items.map((item, i) => {
+                    const ex = item as any;
+                    const sku = ex.sku || ex.productId?.sku || '';
+                    return (
+                      <tr key={i}>
+                        <td className="py-2.5 text-muted-foreground">{i + 1}</td>
+                        <td className="py-2.5 pr-3">
+                          <p className="font-medium">{item.productName}</p>
+                          {sku && <p className="text-muted-foreground text-[10px]">SKU: {sku}</p>}
+                        </td>
+                        <td className="py-2.5 pr-3 text-muted-foreground">{item.variantName || '—'}</td>
+                        <td className="py-2.5 text-right">{item.quantity}</td>
+                        <td className="py-2.5 text-right">৳{item.price.toLocaleString()}</td>
+                        <td className="py-2.5 text-right font-semibold text-orange-600">৳{item.total.toLocaleString()}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {/* T&C + Totals */}
+              <div className="grid grid-cols-2 gap-6">
+                <div>
+                  <p className="font-semibold text-sm mb-2">Terms &amp; Conditions</p>
+                  <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+                    <li>This is a system-generated invoice.</li>
+                    <li>Please retain this invoice for your records.</li>
+                    <li>Product return/refund is subject to Sholok's return policy.</li>
+                    <li>COD orders must be paid at the time of delivery.</li>
+                    <li>Delivery time may vary depending on location.</li>
+                  </ul>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>৳{(order.subtotal || 0).toLocaleString()}</span></div>
+                  {(order.deliveryCharge ?? order.shipping) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Delivery Charge</span><span>৳{(order.deliveryCharge ?? order.shipping).toLocaleString()}</span></div>}
+                  <div className="flex justify-between"><span className="text-muted-foreground">Discount</span><span>৳{(order.discount || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between font-bold text-base pt-2 border-t border-border mt-1">
+                    <span>Grand Total</span>
+                    <span className="text-orange-600">৳{order.total.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="border-t border-border flex justify-end gap-2 px-5 py-3">
+            <Button variant="outline" onClick={() => setInvoiceModalOpen(false)}>Close</Button>
+            <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={openInvoice}>
+              <Printer className="w-3.5 h-3.5 mr-1.5" /> Print
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 
