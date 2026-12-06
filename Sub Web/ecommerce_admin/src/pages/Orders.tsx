@@ -26,7 +26,6 @@ import {
   CreditCard, CalendarDays, ExternalLink,
 } from 'lucide-react';
 import TakaIcon from '@/components/TakaIcon';
-import OrderDetailPanel from './OrderDetailPanel';
 
 const statusConfig: Record<string, { label: string; className: string }> = {
   pending:          { label: 'Pending',          className: 'bg-warning/20 text-warning' },
@@ -93,7 +92,6 @@ export default function Orders() {
   const [selected, setSelected] = useState<string[]>([]);
   const [viewOrder, setViewOrder] = useState<Order | null>(null);
   const [viewOpen, setViewOpen] = useState(false);
-  const [panelOrder, setPanelOrder] = useState<Order | null>(null);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
   const [trackingForm, setTrackingForm] = useState({ trackingNumber: '', courierName: '', estimatedDeliveryDate: '' });
@@ -250,7 +248,7 @@ export default function Orders() {
   };
 
   const handleViewOrder = (order: Order) => {
-    setPanelOrder(order);
+    navigate(`/orders/${order._id}`);
   };
 
   const openTrackingDialog = (order: Order) => {
@@ -1712,17 +1710,6 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
         </DialogContent>
       </Dialog>
 
-      {/* ── Order Detail Panel ──────────────────────────────────────────────── */}
-      {panelOrder && (
-        <OrderDetailPanel
-          initialOrder={panelOrder}
-          onClose={() => setPanelOrder(null)}
-          onOrderUpdated={(updated) => {
-            setOrders(prev => prev.map(o => o._id === updated._id ? updated : o));
-            setPanelOrder(updated);
-          }}
-        />
-      )}
     </div>
   );
 }
