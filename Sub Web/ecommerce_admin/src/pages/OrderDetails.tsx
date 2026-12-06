@@ -159,7 +159,11 @@ interface Shipment {
   dispatchDate?: string;
   eta?: string;
   destination?: string;
-  products: { name: string; qty: number }[];
+  products: { name: string; qty: number; sku?: string; warehouse?: string }[];
+  weight?: string;
+  packages?: string;
+  deliveryCharge?: number;
+  warehouse?: string;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -278,8 +282,12 @@ export default function OrderDetails() {
         eta: r.estimatedDeliveryDate ? fmtDate(r.estimatedDeliveryDate) : '—',
         destination: [shippingAddress?.city, shippingAddress?.state].filter(Boolean).join(', ') || '—',
         products: (r.items || []).length > 0
-          ? r.items.map((it: any) => ({ name: it.product_name || it.productName || '—', qty: it.quantity || 1 }))
-          : items.map(i => ({ name: i.productName, qty: i.quantity })),
+          ? r.items.map((it: any) => ({ name: it.product_name || it.productName || '—', qty: it.quantity || 1, sku: it.sku || '—', warehouse: it.warehouse || it.fulfillmentSource || '' }))
+          : items.map(i => ({ name: i.productName, qty: i.quantity, sku: (i as any).sku || '—', warehouse: (i as any).warehouse || '' })),
+        weight: r.weight || r.weight_kg ? `${r.weight || r.weight_kg} KG` : undefined,
+        packages: r.packages || r.packageCount ? `${r.packages || r.packageCount} Package${(r.packages || r.packageCount) === 1 ? '' : 's'}` : undefined,
+        deliveryCharge: r.deliveryCharge || r.delivery_charge || 0,
+        warehouse: r.warehouse || r.fulfillmentSource || r.vendorName || '',
       })));
     } catch {
       setShipments([]);
@@ -804,111 +812,180 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
           <Card className="glass-card border-border">
             <CardHeader className="pb-3">
               <div className="flex justify-between items-center">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-primary" /> Shipments ({shipments.length})
-                </CardTitle>
-                <Button size="sm" onClick={() => {
+                <div>
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <Truck className="w-4 h-4 text-primary" /> Shipments
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground mt-0.5">{shipments.length} Shipment{shipments.length !== 1 ? 's' : ''} created for this Order</p>
+                </div>
+                <Button size="sm" className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white" onClick={() => {
                   setCreateShipForm({ ...defaultShipForm(), selectedItems: order.items.map((_, i) => i) });
+                  setShipFulfillmentSource('Sholok Warehouse #01'); setShipType('Sholok Fulfillment');
+                  setShipWeight(''); setShipPackages('1');
                   setCreateShipOpen(true);
                 }}>
-                  + New Shipment
+                  + Create Shipment
                 </Button>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-0 pb-1">
               {shipments.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">No shipments created yet.</p>
+                <p className="text-sm text-muted-foreground text-center py-8">No shipments created yet.</p>
               ) : (
-                <div className="space-y-3">
-                  {shipments.map((ship, idx) => (
-                    <div key={idx} className="border border-border rounded-xl p-4 space-y-3 bg-muted/10">
-                      <div className="flex justify-between items-start flex-wrap gap-2">
-                        <div>
-                          <p className="font-semibold text-sm">{ship.id}</p>
-                          <p className="text-xs text-muted-foreground">{ship.type}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${shipmentStatusColor[ship.status] || 'bg-muted text-muted-foreground'}`}>
+                <div className="space-y-4 px-4 pb-4">
+                  {shipments.map((ship, idx) => {
+                    const isVendorType = ship.type.includes('Vendor');
+                    const typeCls = isVendorType
+                      ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300'
+                      : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300';
+                    const statusCls = shipmentStatusColor[ship.status] || 'bg-muted text-muted-foreground';
+                    const isDelivered = ship.status === 'Delivered';
+                    const dotColor = isDelivered ? 'bg-green-500' : ship.status === 'In Transit' ? 'bg-purple-500' : ship.status === 'Preparing' ? 'bg-blue-500' : 'bg-yellow-500';
+                    return (
+                      <div key={idx} className="border border-border rounded-xl overflow-hidden bg-card">
+                        {/* Header */}
+                        <div className="flex justify-between items-center px-4 py-3 border-b border-border">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm">{ship.id}</span>
+                            <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${typeCls}`}>{ship.type}</span>
+                          </div>
+                          <span className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusCls}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
                             {ship.status}
                           </span>
-                          <Button size="sm" variant="outline" onClick={() => {
-                            setActiveShipIdx(idx);
-                            setShipStatusVal(ship.status);
-                            setShipNotifyMode('notify');
-                            setShipNotifyEmail(true); setShipNotifySms(true); setShipNotifyPush(false);
-                            setShipStatusNote(`Your shipment #${ship.id} status has been updated.`);
-                            setShipStatusOpen(true);
-                          }}>
-                            Update Status
-                          </Button>
                         </div>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                        <div>
-                          <span className="text-muted-foreground block">Courier</span>
-                          <span className="font-medium">{ship.courier}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground block">Tracking #</span>
-                          <span className="font-medium font-mono">{ship.trackingNumber}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground block">Dispatch</span>
-                          <span className="font-medium">{ship.dispatchDate}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground block">ETA</span>
-                          <span className="font-medium">{ship.eta}</span>
-                        </div>
-                      </div>
-                      {ship.products.length > 0 && (
-                        <div>
-                          <p className="text-xs text-muted-foreground mb-1">Items:</p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {ship.products.map((p, pi) => (
-                              <span key={pi} className="text-xs bg-muted px-2 py-0.5 rounded-full">
-                                {p.name} ×{p.qty}
-                              </span>
-                            ))}
+                        {/* Row 1: Warehouse, Weight, Packages, Delivery Charge */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 px-4 py-3 border-b border-border text-xs">
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">{isVendorType ? 'Vendor' : 'Warehouse'}</span>
+                            <span className="font-medium">{ship.warehouse || (isVendorType ? 'Vendor' : 'Sholok Warehouse #01')}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">Weight</span>
+                            <span className="font-medium">{ship.weight || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">Packages</span>
+                            <span className="font-medium">{ship.packages || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">Delivery Charge</span>
+                            <span className="font-medium">{ship.deliveryCharge ? `৳${ship.deliveryCharge}` : '—'}</span>
                           </div>
                         </div>
-                      )}
-                    </div>
-                  ))}
+                        {/* Row 2: Courier, Tracking, Dispatch Date, ETA */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 px-4 py-3 border-b border-border text-xs">
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">Courier</span>
+                            <span className="font-medium">{ship.courier}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">Tracking</span>
+                            <span className="font-mono font-medium">{ship.trackingNumber}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">Dispatch Date</span>
+                            <span className="font-medium">{ship.dispatchDate}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block mb-0.5">ETA</span>
+                            <span className="font-medium">{ship.eta}</span>
+                          </div>
+                        </div>
+                        {/* Products in this shipment */}
+                        {ship.products.length > 0 && (
+                          <div className="px-4 py-3 border-b border-border">
+                            <p className="text-[10px] font-bold text-muted-foreground tracking-widest uppercase mb-2">Products in this Shipment</p>
+                            <div className="space-y-1.5">
+                              {ship.products.map((p, pi) => (
+                                <div key={pi} className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-medium">{p.name}</span>
+                                    <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                                  </div>
+                                  <span className="text-muted-foreground">Qty: {p.qty}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {/* Footer: destination + action buttons */}
+                        <div className="flex items-center justify-between px-4 py-3 flex-wrap gap-2">
+                          <span className="text-xs text-muted-foreground">
+                            {isDelivered ? 'Delivered to:' : 'Destination:'}{' '}
+                            <strong className="text-foreground">{ship.destination}</strong>
+                          </span>
+                          <div className="flex gap-2">
+                            <Button size="sm" variant="outline" className="text-xs h-7 px-3">View Details</Button>
+                            <Button size="sm" variant="outline" className="text-xs h-7 px-3" onClick={() => {
+                              setActiveShipIdx(idx);
+                              setShipStatusVal(ship.status);
+                              setShipNotifyMode('notify');
+                              setShipNotifyEmail(true); setShipNotifySms(true); setShipNotifyPush(false);
+                              setShipStatusNote(`Your shipment #${ship.id} status has been updated.`);
+                              setShipStatusOpen(true);
+                            }}>Change Status</Button>
+                            <Button size="sm" variant="outline" className="text-xs h-7 px-3">Tracking</Button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
           </Card>
 
           {/* Order Timeline */}
-          {(order.statusHistory || []).length > 0 && (
-            <Card className="glass-card border-border">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-primary" /> Order Timeline
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="relative">
-                  <div className="absolute left-3.5 top-0 bottom-0 w-px bg-border" />
-                  <div className="space-y-4">
-                    {[...(order.statusHistory || [])].reverse().map((h, i) => (
-                      <div key={i} className="flex gap-4 relative">
-                        <div className="w-7 h-7 rounded-full bg-primary/10 border-2 border-primary flex items-center justify-center flex-shrink-0 z-10">
-                          <CheckCircle className="w-3.5 h-3.5 text-primary" />
+          {(() => {
+            const historyEvents = [...(order.statusHistory || [])].reverse().map(h => ({
+              title: h.status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+              note: h.note || '',
+              date: h.date,
+            }));
+            const shipEvents: { title: string; note: string; date: string }[] = [];
+            shipments.filter(s => s.status === 'Delivered').forEach(s => {
+              shipEvents.push({ title: `${s.id} Delivered`, note: `${s.type} shipment successfully delivered.`, date: order.createdAt });
+            });
+            if (shipments.length > 0 && historyEvents.length === 0) {
+              shipEvents.push({ title: `${shipments.length} Shipment${shipments.length !== 1 ? 's' : ''} Created`, note: 'Order products were divided into shipments based on fulfillment source.', date: order.createdAt });
+            }
+            const baseEvents: { title: string; note: string; date: string }[] = [];
+            if (historyEvents.length === 0) {
+              if (order.status !== 'pending') baseEvents.push({ title: 'Order Confirmed', note: 'Order was confirmed by the system.', date: order.createdAt });
+              baseEvents.push({ title: 'Order Created', note: 'Customer placed the order.', date: order.createdAt });
+            }
+            const allEvents = historyEvents.length > 0 ? historyEvents : [...shipEvents, ...baseEvents];
+            return (
+              <Card className="glass-card border-border">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-primary" /> Order Timeline
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">Complete order activity history — newest activity appears first</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="relative">
+                    <div className="absolute left-3.5 top-0 bottom-0 w-px bg-border" />
+                    <div className="space-y-4">
+                      {allEvents.map((h, i) => (
+                        <div key={i} className="flex gap-4 relative">
+                          <div className="w-7 h-7 rounded-full bg-green-100 dark:bg-green-900/30 border-2 border-green-500 flex items-center justify-center flex-shrink-0 z-10">
+                            <CheckCircle className="w-3.5 h-3.5 text-green-600" />
+                          </div>
+                          <div className="pt-0.5 flex-1">
+                            <p className="font-semibold text-sm">{h.title}</p>
+                            {h.note && <p className="text-xs text-green-600 dark:text-green-400">{h.note}</p>}
+                            <p className="text-xs text-muted-foreground mt-0.5">{fmtDateTime(h.date)}</p>
+                          </div>
                         </div>
-                        <div className="pt-0.5 flex-1">
-                          <p className="font-semibold text-sm capitalize">{h.status.replace(/_/g, ' ')}</p>
-                          {h.note && <p className="text-xs text-muted-foreground">{h.note}</p>}
-                          <p className="text-xs text-muted-foreground mt-0.5">{fmtDateTime(h.date)}</p>
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+                </CardContent>
+              </Card>
+            );
+          })()}
 
           {/* Order Notes */}
           <Card className="glass-card border-border" id="orderNotesSection">
@@ -916,9 +993,10 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <StickyNote className="w-4 h-4 text-primary" /> Order Notes
               </CardTitle>
+              <p className="text-xs text-muted-foreground">Visible only to Admin</p>
             </CardHeader>
             <CardContent className="space-y-3">
-              {order.notes && (
+              {order.notes && noteText !== order.notes && (
                 <div className="p-3 rounded-lg bg-muted/40 text-sm">
                   <p className="whitespace-pre-wrap">{order.notes}</p>
                 </div>
@@ -927,17 +1005,83 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                 id="orderNoteTA"
                 value={noteText}
                 onChange={e => setNoteText(e.target.value)}
-                placeholder="Add an internal note…"
-                rows={3}
+                placeholder="Write an order note..."
+                rows={4}
                 className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              <Button
-                size="sm"
-                onClick={handleSaveNote}
-                disabled={noteSaving || noteText === (order.notes || '')}
-              >
-                {noteSaving ? 'Saving…' : 'Save Note'}
-              </Button>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={() => setNoteText('')}>Clear</Button>
+                <Button
+                  size="sm"
+                  className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white"
+                  onClick={handleSaveNote}
+                  disabled={noteSaving}
+                >
+                  {noteSaving ? 'Saving…' : 'Add order Note'}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Delivery Address Change Notification History */}
+          <Card className="glass-card border-border">
+            <CardHeader className="pb-3">
+              <div className="flex justify-between items-start">
+                <div>
+                  <CardTitle className="text-sm font-semibold">Delivery Address Change Notification History</CardTitle>
+                  <p className="text-xs text-muted-foreground mt-1">Delivery address change notifications sent to the customer</p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800 font-semibold flex-shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500" /> 0 of 0 Records
+                </span>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <span className="text-xs text-muted-foreground">Type, channel, message, status and date/time</span>
+                <div className="sm:ml-auto">
+                  <input
+                    type="text"
+                    placeholder="Search history..."
+                    className="px-3 py-1.5 text-xs border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 w-40"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 items-center">
+                <select className="text-xs border border-border rounded-lg px-2 py-1.5 bg-background">
+                  <option>All channels</option>
+                  <option>Email</option>
+                  <option>SMS</option>
+                  <option>Push</option>
+                </select>
+                <select className="text-xs border border-border rounded-lg px-2 py-1.5 bg-background">
+                  <option>All statuses</option>
+                  <option>Sent</option>
+                  <option>Failed</option>
+                  <option>Pending</option>
+                </select>
+                <select className="text-xs border border-border rounded-lg px-2 py-1.5 bg-background">
+                  <option>Newest first</option>
+                  <option>Oldest first</option>
+                </select>
+                <Button size="sm" variant="outline" className="text-xs h-7">Reset</Button>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/40">
+                    <tr>
+                      {['Notification Type','Channel','Message','Status','Date & Time'].map(h => (
+                        <th key={h} className="text-left px-3 py-2.5 font-semibold text-muted-foreground">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td colSpan={5} className="text-center py-8 text-muted-foreground">No notification history found.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -1064,90 +1208,101 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
           </Card>
 
           {/* Tracking Summary */}
-          {((order as any).trackingNumber || (order as any).courierName) && (
-            <Card className="glass-card border-border">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-primary" /> Tracking
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm space-y-2">
-                {(order as any).courierName && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Courier</span>
-                    <span className="font-medium">{(order as any).courierName}</span>
+          <Card className="glass-card border-border">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <Truck className="w-4 h-4 text-primary" /> Tracking Summary
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm space-y-3">
+              {[
+                { label: 'Delivered', status: 'Delivered' },
+                { label: 'In Transit', status: 'In Transit' },
+                { label: 'Preparing', status: 'Preparing' },
+                { label: 'Pending', status: 'Pending' },
+              ].map(({ label, status }) => {
+                const count = shipments.filter(s => s.status === status).length;
+                if (count === 0) return null;
+                return (
+                  <div key={status} className="flex justify-between items-center">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-bold text-sm">{count} Shipment{count !== 1 ? 's' : ''}</span>
                   </div>
-                )}
-                {(order as any).trackingNumber && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Tracking #</span>
-                    <span className="font-mono font-medium text-xs">{(order as any).trackingNumber}</span>
-                  </div>
-                )}
-                {(order as any).estimatedDeliveryDate && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Est. Delivery</span>
-                    <span>{fmtDate((order as any).estimatedDeliveryDate)}</span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
+                );
+              })}
+              {shipments.length === 0 && <p className="text-xs text-muted-foreground">No shipments yet.</p>}
+            </CardContent>
+          </Card>
 
           {/* Return & Refund */}
-          {(order.status === 'cancelled' || order.status === 'refunded') && (
-            <Card className="glass-card border-border">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-destructive" /> Return & Refund
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Status</span>
-                  <span className="font-medium capitalize">{order.status}</span>
+          <Card className="glass-card border-border">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-muted-foreground" /> Return &amp; Refund
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm space-y-3">
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Return Status</span>
+                <span className="font-bold">
+                  {order.status === 'refunded' ? 'Refunded' : order.status === 'cancelled' ? 'Cancelled' : 'None'}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Refund Amount</span>
+                <span className="font-bold">৳{order.status === 'refunded' ? order.total.toLocaleString() : '0'}</span>
+              </div>
+              {order.cancellationReason && (
+                <div>
+                  <span className="text-muted-foreground block mb-1 text-xs">Reason</span>
+                  <p className="text-xs bg-muted/40 p-2 rounded-lg">{order.cancellationReason}</p>
                 </div>
-                {order.cancellationReason && (
-                  <div>
-                    <span className="text-muted-foreground block mb-1">Reason</span>
-                    <p className="text-xs bg-muted/40 p-2 rounded-lg">{order.cancellationReason}</p>
-                  </div>
-                )}
-                {order.cancelledAt && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Date</span>
-                    <span>{fmtDate(order.cancelledAt)}</span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
+              )}
+            </CardContent>
+          </Card>
 
           {/* Order Documents */}
           <Card className="glass-card border-border">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <FileText className="w-4 h-4 text-primary" /> Documents
+                <FileText className="w-4 h-4 text-primary" /> Order Documents
               </CardTitle>
+              <p className="text-xs text-muted-foreground">Shipment-level packing slips and shipping labels, order invoices, and payment records for the customer and each fulfillment party.</p>
+              <div className="mt-2">
+                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800 font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                  {shipments.length} Shipment{shipments.length !== 1 ? 's' : ''} · {shipments.length + 1} Payment Records
+                </span>
+              </div>
             </CardHeader>
             <CardContent className="space-y-2">
               {[
-                { label: 'Order Invoice', action: openInvoice, icon: <FileText className="w-3.5 h-3.5" /> },
-                { label: 'Packing Slip', action: openPackingSlip, icon: <Package className="w-3.5 h-3.5" /> },
-                { label: 'Shipping Label', action: openShippingLabel, icon: <Truck className="w-3.5 h-3.5" /> },
+                { label: 'Packing Slips', sub: `${shipments.length || 1} Packing Slips — 1 per Shipment`, emoji: '📦', view: openPackingSlip, print: openPackingSlip },
+                { label: 'Shipping Labels', sub: `${shipments.length || 1} Shipping Labels — 1 per Shipment`, emoji: '🏷️', view: openShippingLabel, print: openShippingLabel },
+                { label: 'Order Invoices', sub: `${shipments.length || 1} Invoices`, emoji: '📄', view: openInvoice, print: openInvoice },
+                { label: 'Payment Records', sub: `1 customer payment record + ${shipments.length} fulfillment records`, emoji: '💳', view: openInvoice, print: openInvoice },
               ].map((doc, i) => (
-                <button
-                  key={i}
-                  onClick={doc.action}
-                  className="w-full flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/40 transition-colors text-sm text-left"
-                >
-                  <span className="flex items-center gap-2">
-                    {doc.icon}
-                    {doc.label}
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
-                </button>
+                <div key={i} className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/20 transition-colors">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="text-base flex-shrink-0">{doc.emoji}</span>
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm">{doc.label}</p>
+                      <p className="text-xs text-muted-foreground truncate">{doc.sub}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-1 flex-shrink-0 ml-2">
+                    <button onClick={doc.view} className="p-1.5 rounded hover:bg-muted/60 text-muted-foreground hover:text-foreground transition-colors" title="View">
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={doc.print} className="p-1.5 rounded hover:bg-muted/60 text-muted-foreground hover:text-foreground transition-colors" title="Print">
+                      <Printer className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               ))}
+              <p className="text-xs text-muted-foreground leading-relaxed pt-1">
+                <strong>Document guide:</strong> Each shipment has its own packing slip and shipping label, and each fulfillment group has its own invoice. Payment Records include 1 customer-level record and 1 record for each of the fulfillment parties.
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -1356,10 +1511,41 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Truck className="w-4 h-4" /> Create Shipment — {order.orderNumber}
+              Create Shipment
+              <span className="text-xs text-muted-foreground font-normal">Order #{order.orderNumber}</span>
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 text-sm">
+            {/* Products first */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-semibold text-muted-foreground">Select Products</label>
+                <span className={`text-xs font-bold ${createShipForm.selectedItems.length > 0 ? 'text-green-600' : 'text-muted-foreground'}`}>
+                  {createShipForm.selectedItems.length} Selected
+                </span>
+              </div>
+              <div className="border border-border rounded-lg divide-y divide-border overflow-hidden">
+                {order.items.map((item, idx) => {
+                  const ex = item as any;
+                  const sku = ex.sku || ex.productId?.sku || '—';
+                  const wh = ex.warehouse || ex.fulfillmentSource || (ex.vendorId ? (ex.vendorName || 'Vendor') : 'Sholok Warehouse #01');
+                  const isChecked = createShipForm.selectedItems.includes(idx);
+                  return (
+                    <label key={idx} className={`flex items-start gap-3 px-3 py-2.5 cursor-pointer transition-colors ${isChecked ? 'bg-green-50 dark:bg-green-900/10' : 'hover:bg-muted/30'}`}>
+                      <Checkbox
+                        checked={isChecked}
+                        onCheckedChange={() => toggleShipItem(idx)}
+                        className="mt-0.5"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-xs leading-tight">{item.productName}{item.variantName ? ` — ${item.variantName}` : ''}</p>
+                        <p className="text-muted-foreground text-xs mt-0.5">SKU: {sku} · Qty: {item.quantity} · {wh}</p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-muted-foreground block mb-1">Fulfillment Source</label>
@@ -1378,77 +1564,54 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Weight (kg)</label>
-                <Input type="number" placeholder="e.g. 1.5" value={shipWeight} onChange={e => setShipWeight(e.target.value)} />
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Shipment Weight</label>
+                <Input type="number" placeholder="e.g. 5.5" value={shipWeight} onChange={e => setShipWeight(e.target.value)} />
               </div>
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Packages</label>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Number of Packages</label>
                 <Input type="number" min="1" value={shipPackages} onChange={e => setShipPackages(e.target.value)} />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Courier *</label>
-                <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
-                  value={createShipForm.courierName}
-                  onChange={e => setCreateShipForm(f => ({ ...f, courierName: e.target.value }))}>
-                  <option value="">Select courier…</option>
-                  {COURIERS.map(c => <option key={c}>{c}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Tracking #</label>
-                <Input
-                  value={createShipForm.trackingNumber}
-                  onChange={e => setCreateShipForm(f => ({ ...f, trackingNumber: e.target.value }))}
-                  placeholder="Optional tracking ID"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Dispatch Date</label>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Delivery Date</label>
                 <Input type="date" value={createShipForm.dispatchDate} onChange={e => setCreateShipForm(f => ({ ...f, dispatchDate: e.target.value }))} />
               </div>
               <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Est. Delivery</label>
-                <Input type="date" value={createShipForm.estimatedDeliveryDate} onChange={e => setCreateShipForm(f => ({ ...f, estimatedDeliveryDate: e.target.value }))} />
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Courier / Delivery Partner</label>
+                <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
+                  value={createShipForm.courierName}
+                  onChange={e => setCreateShipForm(f => ({ ...f, courierName: e.target.value }))}>
+                  <option value="">Select Courier</option>
+                  {COURIERS.map(c => <option key={c}>{c}</option>)}
+                </select>
               </div>
             </div>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1.5">Items in this Shipment *</label>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto border border-border rounded-lg p-2">
-                {order.items.map((item, idx) => (
-                  <label key={idx} className="flex items-center gap-2 p-2 rounded hover:bg-muted/30 cursor-pointer">
-                    <Checkbox
-                      checked={createShipForm.selectedItems.includes(idx)}
-                      onCheckedChange={() => toggleShipItem(idx)}
-                    />
-                    <span className="flex-1 text-xs">{item.productName}{item.variantName ? ` — ${item.variantName}` : ''}</span>
-                    <span className="text-xs text-muted-foreground font-semibold">×{item.quantity}</span>
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">{createShipForm.selectedItems.length} item(s) selected</p>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Tracking Number</label>
+              <Input
+                value={createShipForm.trackingNumber}
+                onChange={e => setCreateShipForm(f => ({ ...f, trackingNumber: e.target.value }))}
+                placeholder="Enter tracking number"
+              />
             </div>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">Notes</label>
-              <Input value={createShipForm.notes} onChange={e => setCreateShipForm(f => ({ ...f, notes: e.target.value }))} placeholder="Internal notes" />
-            </div>
-            <div className="p-3 rounded-lg bg-muted/40 text-xs space-y-1">
-              <p className="font-semibold text-muted-foreground">Shipping To:</p>
-              <p>{addr?.name || customerName()}</p>
-              <p>{addr?.phone}</p>
-              <p>{[addr?.street, addr?.state, addr?.city].filter(Boolean).join(', ')}</p>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Delivery Instructions</label>
+              <Input value={createShipForm.notes} onChange={e => setCreateShipForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional delivery instructions" />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => {
+              setCreateShipForm({ ...defaultShipForm(), selectedItems: order.items.map((_, i) => i) });
+              setShipWeight(''); setShipPackages('1');
+            }}>Reset</Button>
             <Button variant="outline" onClick={() => setCreateShipOpen(false)}>Cancel</Button>
             <Button
+              className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white"
               onClick={handleCreateShipment}
               disabled={createShipLoading || !createShipForm.courierName.trim() || createShipForm.selectedItems.length === 0}
             >
-              {createShipLoading ? 'Creating…' : <><Truck className="w-4 h-4 mr-1.5" />Create Shipment</>}
+              {createShipLoading ? 'Creating…' : 'Create Shipment'}
             </Button>
           </DialogFooter>
         </DialogContent>
