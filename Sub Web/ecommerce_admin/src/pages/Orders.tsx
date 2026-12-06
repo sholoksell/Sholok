@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { orderApi, Order } from '@/services/orderService';
 import { customerApi, Customer } from '@/services/customerService';
@@ -25,6 +26,7 @@ import {
   CreditCard, CalendarDays, ExternalLink,
 } from 'lucide-react';
 import TakaIcon from '@/components/TakaIcon';
+import OrderDetailPanel from './OrderDetailPanel';
 
 const statusConfig: Record<string, { label: string; className: string }> = {
   pending:          { label: 'Pending',          className: 'bg-warning/20 text-warning' },
@@ -79,6 +81,7 @@ const imgSrc = (url?: string) => {
 
 export default function Orders() {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -90,6 +93,7 @@ export default function Orders() {
   const [selected, setSelected] = useState<string[]>([]);
   const [viewOrder, setViewOrder] = useState<Order | null>(null);
   const [viewOpen, setViewOpen] = useState(false);
+  const [panelOrder, setPanelOrder] = useState<Order | null>(null);
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
   const [trackingForm, setTrackingForm] = useState({ trackingNumber: '', courierName: '', estimatedDeliveryDate: '' });
@@ -245,14 +249,8 @@ export default function Orders() {
     }
   };
 
-  const handleViewOrder = async (order: Order) => {
-    try {
-      const full = await orderApi.getById(order._id);
-      setViewOrder(full);
-      setInlineNoteText('');
-      await loadShipmentsForOrder(full._id, full.items, full.shippingAddress);
-      setViewOpen(true);
-    } catch { toast.error('Failed to load order details'); }
+  const handleViewOrder = (order: Order) => {
+    setPanelOrder(order);
   };
 
   const openTrackingDialog = (order: Order) => {
@@ -780,8 +778,8 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
         </CardContent>
       </Card>
 
-      {/* ── Full-screen Order Details ────────────────────────────────────────────── */}
-      {viewOpen && viewOrder && (
+      {/* Order details now lives at /orders/:id — see OrderDetails.tsx */}
+      {false && viewOpen && viewOrder && (
         <div className="fixed inset-y-0 left-64 right-0 z-50 overflow-y-auto bg-[#f6f8fb] dark:bg-background">
           <div className="min-h-full p-4 md:p-6">
 
@@ -1713,6 +1711,18 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ── Order Detail Panel ──────────────────────────────────────────────── */}
+      {panelOrder && (
+        <OrderDetailPanel
+          initialOrder={panelOrder}
+          onClose={() => setPanelOrder(null)}
+          onOrderUpdated={(updated) => {
+            setOrders(prev => prev.map(o => o._id === updated._id ? updated : o));
+            setPanelOrder(updated);
+          }}
+        />
+      )}
     </div>
   );
 }
