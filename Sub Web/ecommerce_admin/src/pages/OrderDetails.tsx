@@ -1322,7 +1322,8 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
       {/* ── Change Order Status Modal ────────────────────────────────────────── */}
       <Dialog open={statusModalOpen} onOpenChange={setStatusModalOpen}>
-        <DialogContent className="max-w-md p-0 overflow-hidden gap-0">
+        <DialogContent className="max-w-md p-0 overflow-hidden gap-0 [&>button]:hidden">
+          <DialogTitle className="sr-only">Change Order Status</DialogTitle>
           {/* Custom header */}
           <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
             <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
@@ -1363,8 +1364,11 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                 {([['Email', statusNotifyEmail, setStatusNotifyEmail],
                    ['SMS', statusNotifySms, setStatusNotifySms],
                    ['Push', statusNotifyPush, setStatusNotifyPush]] as const).map(([label, val, setter]) => (
-                  <label key={label} className={`flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-colors ${val ? 'border-primary/50 bg-primary/5' : 'border-border'}`}>
-                    <input type="checkbox" checked={val} onChange={e => (setter as any)(e.target.checked)} className="accent-primary w-3.5 h-3.5" />
+                  <label key={label} className="flex items-center gap-2.5 px-3 py-2.5 border border-border rounded-lg cursor-pointer hover:bg-muted/30 transition-colors">
+                    <span className={`w-4 h-4 rounded flex-shrink-0 flex items-center justify-center border-2 transition-colors ${val ? 'bg-green-500 border-green-500' : 'border-muted-foreground bg-background'}`}>
+                      {val && <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 12 10" fill="none"><path d="M1 5l3.5 3.5L11 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                    </span>
+                    <input type="checkbox" checked={val} onChange={e => (setter as any)(e.target.checked)} className="hidden" />
                     <span className="text-sm font-medium">{label}</span>
                   </label>
                 ))}
@@ -1448,7 +1452,8 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
       {/* ── Edit Delivery Address Modal ────────────────────────────────────── */}
       <Dialog open={editAddrOpen} onOpenChange={setEditAddrOpen}>
-        <DialogContent className="max-w-lg max-h-[92vh] overflow-y-auto p-0 gap-0">
+        <DialogContent className="max-w-lg max-h-[92vh] overflow-y-auto p-0 gap-0 [&>button]:hidden">
+          <DialogTitle className="sr-only">Change Delivery Address</DialogTitle>
           {/* Custom header */}
           <div className="flex items-center gap-3 px-5 py-4 border-b border-border flex-shrink-0">
             <div className="w-9 h-9 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center flex-shrink-0">
@@ -1679,7 +1684,8 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
       {/* ── Customer Information Modal ──────────────────────────────────────── */}
       <Dialog open={customerInfoOpen} onOpenChange={setCustomerInfoOpen}>
-        <DialogContent className="max-w-xl p-0 gap-0">
+        <DialogContent className="max-w-xl p-0 gap-0 [&>button]:hidden">
+          <DialogTitle className="sr-only">Customer Information</DialogTitle>
           <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
             <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
               <User className="w-4 h-4" />
@@ -1739,7 +1745,8 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
       {/* ── Invoice Modal ──────────────────────────────────────────────────────── */}
       <Dialog open={invoiceModalOpen} onOpenChange={setInvoiceModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0 gap-0">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0 gap-0 [&>button]:hidden">
+          <DialogTitle className="sr-only">Invoice</DialogTitle>
           <div className="flex items-center gap-3 px-5 py-4 border-b border-border flex-shrink-0">
             <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
               <FileText className="w-4 h-4" />
@@ -1887,13 +1894,16 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <>
                 <div>
                   <label className="text-xs font-semibold text-muted-foreground block mb-2">Notify Via</label>
-                  <div className="flex gap-4">
+                  <div className="grid grid-cols-3 gap-2">
                     {([['Email', shipNotifyEmail, setShipNotifyEmail],
                        ['SMS', shipNotifySms, setShipNotifySms],
                        ['Push', shipNotifyPush, setShipNotifyPush]] as const).map(([label, val, setter]) => (
-                      <label key={label} className="flex items-center gap-1.5 cursor-pointer text-sm">
-                        <input type="checkbox" checked={val} onChange={e => (setter as any)(e.target.checked)} />
-                        {label}
+                      <label key={label} className="flex items-center gap-2.5 px-3 py-2.5 border border-border rounded-lg cursor-pointer hover:bg-muted/30 transition-colors">
+                        <span className={`w-4 h-4 rounded flex-shrink-0 flex items-center justify-center border-2 transition-colors ${val ? 'bg-green-500 border-green-500' : 'border-muted-foreground bg-background'}`}>
+                          {val && <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 12 10" fill="none"><path d="M1 5l3.5 3.5L11 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                        </span>
+                        <input type="checkbox" checked={val} onChange={e => (setter as any)(e.target.checked)} className="hidden" />
+                        <span className="text-sm font-medium">{label}</span>
                       </label>
                     ))}
                   </div>
