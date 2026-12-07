@@ -15,6 +15,7 @@ import Categories from "@/pages/Categories";
 import Products from "@/pages/Products";
 import Customers from "@/pages/Customers";
 import Orders from "@/pages/Orders";
+import OrderDetails from "@/pages/OrderDetails";
 import Payments from "@/pages/Payments";
 import Shipping from "@/pages/Shipping";
 import Reports from "@/pages/Reports";
@@ -78,6 +79,7 @@ const App = () => (
                   <Route path="/products" element={<Products />} />
                   <Route path="/customers" element={<Customers />} />
                   <Route path="/orders" element={<Orders />} />
+                  <Route path="/orders/:id" element={<OrderDetails />} />
                   <Route path="/payments" element={<Payments />} />
                   <Route path="/shipping" element={<Shipping />} />
                   <Route path="/reports" element={<Reports />} />
