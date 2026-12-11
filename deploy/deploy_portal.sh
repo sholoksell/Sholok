@@ -54,7 +54,7 @@ if [ ! -d "$DIST" ]; then
 fi
 
 # Possible webroots for sholok.com
-for d in ~/public_html ~/www ~/sholok.com; do
+for d in /var/www/sholok /var/www/sholok.com ~/public_html ~/www ~/sholok.com; do
   if [ -d "$d" ]; then
     WEBROOT="$d"
     break
