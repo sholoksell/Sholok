@@ -108,6 +108,7 @@ const Finance = lazy(() => import("./pages/Finance"));
 // Music moved to sub-app at /music/
 const Weather = lazy(() => import("./pages/Weather"));
 const RealEstate = lazy(() => import("./pages/RealEstate"));
+const Help = lazy(() => import("./pages/Help"));
 
 const queryClient = new QueryClient();
 
@@ -173,11 +174,12 @@ const App = () => (
                 <Route path="/mail/*" element={<MailRedirect />} />
                 <Route path="/cafe" element={<Cafe />} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-                <Route path="/smartstore" element={<SmartStoreRedirect />} />
-                <Route path="/smartstore/*" element={<SmartStoreRedirect />} />
+                <Route path="/smartstore" element={<SmartStore />} />
+                <Route path="/smartstore/*" element={<SmartStore />} />
                 <Route path="/pay" element={<ProtectedRoute><Pay /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
 
+                <Route path="/help" element={<Help />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
