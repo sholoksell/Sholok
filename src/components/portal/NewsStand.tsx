@@ -21,22 +21,31 @@ function ArticleImg({
   article,
   className = "w-full h-full object-cover",
   hover = true,
+  priority = false,
 }: {
   article: NewsArticle;
   className?: string;
   hover?: boolean;
+  priority?: boolean;
 }) {
   const src = newsService.getImageUrl(article.featured_image);
   const color = getCategoryColor(article.category_slug);
   const [err, setErr] = useState(false);
 
   if (!src || err) {
+    const label = article.source_name || article.category_name || "News";
     return (
       <div
-        className="w-full h-full flex items-center justify-center text-white/90 font-bold text-xs select-none"
-        style={{ background: `linear-gradient(135deg, ${color}cc, ${color})` }}
+        className="w-full h-full flex flex-col items-center justify-center select-none gap-1 px-2"
+        style={{ background: `linear-gradient(135deg, ${color}14, ${color}28)` }}
       >
-        {article.category_name?.slice(0, 2).toUpperCase() ?? "NW"}
+        <Newspaper className="opacity-20 flex-shrink-0" style={{ color, width: 22, height: 22 }} />
+        <span
+          className="text-[8px] font-bold uppercase tracking-wider text-center leading-tight line-clamp-2"
+          style={{ color: `${color}99` }}
+        >
+          {label}
+        </span>
       </div>
     );
   }
@@ -44,7 +53,10 @@ function ArticleImg({
     <img
       src={src}
       alt=""
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore fetchPriority is a valid HTML attribute
+      fetchPriority={priority ? "high" : "auto"}
       className={`${className}${hover ? " group-hover:scale-105 transition-transform duration-300" : ""}`}
       onError={() => setErr(true)}
     />
@@ -89,7 +101,7 @@ function FeaturedArticle({ article, language }: { article: NewsArticle; language
     <a href={href} className="group block">
       {/* Image */}
       <div className="relative aspect-[16/9] rounded-xl overflow-hidden bg-secondary mb-3">
-        <ArticleImg article={article} />
+        <ArticleImg article={article} priority />
         {article.is_breaking === 1 && (
           <span className="absolute top-2 left-2 px-2 py-0.5 bg-red-600 text-white text-[11px] font-bold rounded leading-tight z-10">
             LIVE

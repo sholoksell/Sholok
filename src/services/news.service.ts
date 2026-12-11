@@ -24,6 +24,8 @@ export interface NewsArticle {
   category_name: string;
   category_slug: string;
   author_name: string;
+  source_name?: string | null;
+  source_url?: string | null;
 }
 
 export interface NewsPageResult {
