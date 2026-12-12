@@ -5,7 +5,9 @@ import { Link, useSearchParams } from "react-router-dom";
 
 const BRAND = "#5D0096";
 
-const HomeHero = () => {
+interface HomeHeroProps { onQueryChange?: (q: string) => void; }
+
+const HomeHero = ({ onQueryChange }: HomeHeroProps) => {
   const { language } = useLanguage();
   const isBn = language === "BN";
   const [searchParams] = useSearchParams();
@@ -23,7 +25,7 @@ const HomeHero = () => {
             SHOLOK
           </h1>
         </div>
-        <SearchBar hero />
+        <SearchBar hero onQueryChange={onQueryChange} />
         <p className="text-center text-xs text-muted-foreground mt-3 leading-relaxed">
           {isBn ? "আপনার প্রতিদিনের সংযোগ।" : "Your everyday, connected."}{" "}
           <Link to="/about" className="font-medium hover:underline" style={{ color: BRAND }}>

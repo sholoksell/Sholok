@@ -8,6 +8,7 @@ import ShoppingSection from "@/components/portal/ShoppingSection";
 import RealEstateSection from "@/components/portal/RealEstateSection";
 import CafeSection from "@/components/portal/CafeSection";
 import SmartStoreCarousel from "@/components/portal/SmartStoreCarousel";
+import HomepageSearch from "@/components/portal/HomepageSearch";
 import Footer from "@/components/portal/Footer";
 import WeatherWidget from "@/components/portal/WeatherWidget";
 import CalendarWidget from "@/components/portal/CalendarWidget";
@@ -189,8 +190,12 @@ const Index = () => {
   const { language } = useLanguage();
   const isBn = language === "BN";
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [liveQuery, setLiveQuery] = useState("");
   const toggleRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+
+  const wordCount = liveQuery.trim().split(/\s+/).filter(Boolean).length;
+  const isSearchMode = wordCount >= 3;
 
   // Escape key closes drawer
   useEffect(() => {
@@ -228,7 +233,7 @@ const Index = () => {
       <HomeHeader />
 
       <main className="flex-1 w-full">
-        <HomeHero />
+        <HomeHero onQueryChange={setLiveQuery} />
         <DateBar />
 
         {/* ── Mobile sidebar backdrop ── */}
@@ -259,12 +264,18 @@ const Index = () => {
 
             {/* ── Main content column ── */}
             <div className="hp-content">
-              <NewsStand />
-              <ShoppingSection />
-              <DiscoverySection />
-              {/* <CafeSection /> */}
-              <RealEstateSection />
-              <SmartStoreCarousel />
+              {isSearchMode ? (
+                <HomepageSearch query={liveQuery} />
+              ) : (
+                <>
+                  <NewsStand />
+                  <ShoppingSection />
+                  <DiscoverySection />
+                  {/* <CafeSection /> */}
+                  <RealEstateSection />
+                  <SmartStoreCarousel />
+                </>
+              )}
             </div>
 
             {/* ── Sidebar container: desktop = grid column, mobile = fixed drawer ── */}

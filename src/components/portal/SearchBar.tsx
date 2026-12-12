@@ -6,7 +6,7 @@ import { transliterateWord, transliterateText, buildSearchTerms } from "@/lib/tr
 import { searchService, SuggestionItem, getLocalizedName } from "@/services/search.service";
 import { ImageSearchModal } from "@/components/portal/ImageSearchModal";
 
-interface SearchBarProps { initialQuery?: string; hero?: boolean; amazon?: boolean; }
+interface SearchBarProps { initialQuery?: string; hero?: boolean; amazon?: boolean; onQueryChange?: (q: string) => void; }
 type InputMode = "EN" | "BN";
 
 const SHOPPING_BASE = "https://shopping.sholok.com";
@@ -22,7 +22,7 @@ const getMode = (): InputMode => {
   try { const v = localStorage.getItem(MODE_KEY); return v === "BN" ? "BN" : "EN"; } catch { return "EN"; }
 };
 
-const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBarProps) => {
+const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryChange }: SearchBarProps) => {
   const [query,      setQuery]    = useState(initialQuery);
   const [inputMode,  setMode]     = useState<InputMode>(getMode);
   const [apiResults, setApi]      = useState<SuggestionItem[]>([]);
@@ -82,6 +82,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     userTyped.current = true;
     setQuery(e.target.value);
+    onQueryChange?.(e.target.value);
   };
 
   const handleSearch = (e: React.FormEvent) => {
@@ -245,7 +246,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
             />
             {query && (
               <button type="button" tabIndex={-1}
-                onClick={() => { setQuery(""); setApi([]); setHints([]); setDrop(false); }}
+                onClick={() => { setQuery(""); setApi([]); setHints([]); setDrop(false); onQueryChange?.(""); }}
                 className="flex-shrink-0 p-1 text-muted-foreground hover:text-foreground transition-colors">
                 <X className="w-4 h-4" />
               </button>
@@ -356,7 +357,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
             />
             {query && (
               <button type="button" tabIndex={-1}
-                onClick={() => { setQuery(""); setApi([]); setHints([]); setDrop(false); }}
+                onClick={() => { setQuery(""); setApi([]); setHints([]); setDrop(false); onQueryChange?.(""); }}
                 className="flex-shrink-0 p-1 text-gray-400 hover:text-gray-600 transition-colors">
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -414,7 +415,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
           />
           {query && (
             <button type="button" tabIndex={-1}
-              onClick={() => { setQuery(""); setApi([]); setHints([]); setDrop(false); }}
+              onClick={() => { setQuery(""); setApi([]); setHints([]); setDrop(false); onQueryChange?.(""); }}
               className="flex-shrink-0 p-1 text-muted-foreground hover:text-foreground transition-colors">
               <X className="w-3.5 h-3.5" />
             </button>
