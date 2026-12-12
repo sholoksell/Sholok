@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const BLOG_BASE = "https://blog.sholok.com";
+const NEWS_API_BASE = "/news-api/public";
 const BRAND_RED = "#ef4444";
 const PAGE_SIZE = 6;
 
@@ -202,6 +203,29 @@ function timeAgo(dateStr: string | null | undefined): string {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+async function fetchNewsStories(): Promise<Story[]> {
+  try {
+    const r = await fetch(`${NEWS_API_BASE}/news?limit=12&page=1`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return [];
+    const data = await r.json();
+    const arr = data.articles ?? [];
+    if (!Array.isArray(arr) || arr.length === 0) return [];
+    return arr.map((a: Record<string, unknown>) => ({
+      id: a.id as number,
+      title: (a.title_en || a.title_bn || "") as string,
+      titleBn: a.title_bn as string | undefined,
+      image: (a.featured_image || "") as string,
+      category: "News" as Category,
+      source: (a.source_name || "Sholok News") as string,
+      time: timeAgo(a.publish_at as string) || "Recently",
+      href: `/news/article/${a.slug as string}`,
+      isDemo: false,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 async function fetchBlogStories(): Promise<Story[]> {
   const paths = [
     "/api/posts?limit=20&status=published",
@@ -248,17 +272,22 @@ const DiscoverySection = () => {
 
   const [activeCategory, setActiveCategory] = useState<Category>("For You");
   const [blogStories, setBlogStories] = useState<Story[]>([]);
+  const [newsStories, setNewsStories] = useState<Story[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    fetchBlogStories()
-      .then(setBlogStories)
+    Promise.all([fetchBlogStories(), fetchNewsStories()])
+      .then(([blog, news]) => {
+        setBlogStories(blog);
+        setNewsStories(news);
+      })
       .finally(() => setLoading(false));
   }, []);
 
   const allStories = useCallback((): Story[] => {
-    const combined = [...blogStories];
+    // Use real news stories for News category; blog + demo for everything else
+    const combined = [...newsStories, ...blogStories];
     // Fill in demo stories for categories not covered by real content
     const coveredCategories = new Set(combined.map(s => s.category));
     for (const demo of DEMO_STORIES) {
@@ -267,14 +296,13 @@ const DiscoverySection = () => {
         coveredCategories.add(demo.category);
       }
     }
-    // Always append extra demo stories to ensure adequate content
     for (const demo of DEMO_STORIES) {
-      if (!combined.find(s => s.id === demo.id)) {
+      if (demo.category !== "News" && !combined.find(s => s.id === demo.id)) {
         combined.push(demo);
       }
     }
     return combined;
-  }, [blogStories]);
+  }, [blogStories, newsStories]);
 
   const getFiltered = useCallback((): Story[] => {
     const all = allStories();
@@ -355,8 +383,8 @@ const DiscoverySection = () => {
                 <article key={story.id} className="min-w-0">
                   <a
                     href={story.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    target={story.category === "News" ? "_self" : "_blank"}
+                    rel={story.category === "News" ? undefined : "noopener noreferrer"}
                     className="block group"
                   >
                     {story.image ? (

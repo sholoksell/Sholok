@@ -31,9 +31,10 @@ const BlogRedirect = () => {
   return null;
 };
 
-// News redirect component - redirects to News sub-app at /news/
+// News redirect component - passes path through to news sub-app (nginx handles /news/* → news/index.html)
 const NewsRedirect = () => {
-  window.location.replace('/news/');
+  // Preserve the full path so article links like /news/article/slug work in the news sub-app
+  window.location.replace(window.location.pathname + window.location.search + window.location.hash);
   return null;
 };
 
