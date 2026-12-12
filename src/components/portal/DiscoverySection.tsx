@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback } from "react";
 import { ChevronDown } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
-const BLOG_BASE = "https://blog.sholok.com";
 const NEWS_API_BASE = "/news-api/public";
+const BLOG_BASE = "https://blog.sholok.com";
 const BRAND_RED = "#ef4444";
 const PAGE_SIZE = 6;
 
@@ -57,136 +57,36 @@ interface Story {
   source: string;
   time: string;
   href: string;
-  isDemo?: boolean;
+  openInNewTab: boolean;
 }
 
-// Demo editorial content — clearly identified as editorial/curated
-const DEMO_STORIES: Story[] = [
-  {
-    id: "d1",
-    title: "A greener skyline: Dhaka's next chapter",
-    titleBn: "সবুজ ঢাকার পরবর্তী অধ্যায়",
-    image: "https://images.unsplash.com/photo-1486325212027-8081e485255e?w=600&h=400&fit=crop&q=80",
-    category: "News",
-    source: "SHOLOK Editorial",
-    time: "2 hours ago",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d2",
-    title: "Small changes. A more beautiful everyday.",
-    titleBn: "ছোট পরিবর্তন। আরও সুন্দর প্রতিদিন।",
-    image: "https://images.unsplash.com/photo-1556228453-efd6c1ff04f6?w=600&h=400&fit=crop&q=80",
-    category: "Living",
-    source: "SHOLOK Editorial",
-    time: "3 hours ago",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d3",
-    title: "The art of a home that feels like you",
-    titleBn: "আপনার মতো একটি ঘরের শিল্প",
-    image: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&h=400&fit=crop&q=80",
-    category: "Home & Lifestyle",
-    source: "SHOLOK Editorial",
-    time: "4 hours ago",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d4",
-    title: "A quieter world, one playlist at a time",
-    titleBn: "একটি প্লেলিস্টে একটি শান্ত পৃথিবী",
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&h=400&fit=crop&q=80",
-    category: "Technology",
-    source: "SHOLOK Editorial",
-    time: "1 hour ago",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d5",
-    title: "Your weekend guide to the city",
-    titleBn: "শহরে আপনার সপ্তাহান্ত গাইড",
-    image: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=600&h=400&fit=crop&q=80",
-    category: "Food",
-    source: "SHOLOK Editorial",
-    time: "5 hours ago",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d6",
-    title: "Designing a slower, happier morning",
-    titleBn: "ধীর ও সুখী সকালের নকশা",
-    image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=600&h=400&fit=crop&q=80",
-    category: "Health",
-    source: "SHOLOK Editorial",
-    time: "6 hours ago",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d7",
-    title: "Stories worth making time for",
-    titleBn: "সময় দেওয়ার যোগ্য গল্প",
-    image: "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=600&h=400&fit=crop&q=80",
-    category: "Books",
-    source: "SHOLOK Editorial",
-    time: "Today",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d8",
-    title: "Creators bringing new worlds to life",
-    titleBn: "নতুন পৃথিবী তৈরির স্রষ্টারা",
-    image: "https://images.unsplash.com/photo-1612036782180-6f0b6cd846fe?w=600&h=400&fit=crop&q=80",
-    category: "Webtoon",
-    source: "SHOLOK Editorial",
-    time: "Today",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d9",
-    title: "A thoughtful approach to everyday style",
-    titleBn: "দৈনন্দিন স্টাইলের প্রতি সচেতন দৃষ্টিভঙ্গি",
-    image: "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600&h=400&fit=crop&q=80",
-    category: "Fashion & Beauty",
-    source: "SHOLOK Editorial",
-    time: "Today",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-  {
-    id: "d10",
-    title: "Why green spaces make cities better",
-    titleBn: "কেন সবুজ স্থান শহরকে আরও ভালো করে",
-    image: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&h=400&fit=crop&q=80",
-    category: "Knowledge",
-    source: "SHOLOK Editorial",
-    time: "Today",
-    href: `${BLOG_BASE}`,
-    isDemo: true,
-  },
-];
-
-function mapBlogToCategory(catName: string): Category | null {
-  const c = catName.toLowerCase();
+function mapNewsCategoryToDiscovery(categoryName: string): Category {
+  const c = (categoryName || "").toLowerCase();
   if (c.includes("tech") || c.includes("প্রযুক্তি")) return "Technology";
-  if (c.includes("news") || c.includes("সংবাদ") || c.includes("national") || c.includes("politics")) return "News";
-  if (c.includes("webtoon") || c.includes("comic")) return "Webtoon";
-  if (c.includes("fashion") || c.includes("beauty") || c.includes("style") || c.includes("ফ্যাশন")) return "Fashion & Beauty";
-  if (c.includes("living") || c.includes("lifestyle") || c.includes("জীবন")) return "Living";
+  if (c.includes("health") || c.includes("wellness") || c.includes("স্বাস্থ্য")) return "Health";
   if (c.includes("food") || c.includes("recipe") || c.includes("খাবার") || c.includes("রান্না")) return "Food";
+  if (c.includes("living") || c.includes("lifestyle") || c.includes("জীবন")) return "Living";
+  if (c.includes("home") || c.includes("decor") || c.includes("ঘর")) return "Home & Lifestyle";
+  if (c.includes("fashion") || c.includes("beauty") || c.includes("style") || c.includes("ফ্যাশন")) return "Fashion & Beauty";
   if (c.includes("book") || c.includes("বই") || c.includes("read")) return "Books";
   if (c.includes("knowledge") || c.includes("education") || c.includes("জ্ঞান") || c.includes("learn")) return "Knowledge";
-  if (c.includes("health") || c.includes("স্বাস্থ্য") || c.includes("wellness")) return "Health";
+  if (c.includes("webtoon") || c.includes("comic") || c.includes("anime")) return "Webtoon";
+  return "News";
+}
+
+function mapBlogCategoryToDiscovery(categoryName: string): Category {
+  const c = (categoryName || "").toLowerCase();
+  if (c.includes("tech") || c.includes("প্রযুক্তি")) return "Technology";
+  if (c.includes("health") || c.includes("wellness") || c.includes("স্বাস্থ্য")) return "Health";
+  if (c.includes("food") || c.includes("recipe") || c.includes("খাবার")) return "Food";
+  if (c.includes("living") || c.includes("lifestyle") || c.includes("জীবন")) return "Living";
   if (c.includes("home") || c.includes("decor") || c.includes("ঘর")) return "Home & Lifestyle";
-  return null;
+  if (c.includes("fashion") || c.includes("beauty") || c.includes("style") || c.includes("ফ্যাশন")) return "Fashion & Beauty";
+  if (c.includes("book") || c.includes("বই") || c.includes("read")) return "Books";
+  if (c.includes("knowledge") || c.includes("education") || c.includes("জ্ঞান")) return "Knowledge";
+  if (c.includes("webtoon") || c.includes("comic")) return "Webtoon";
+  if (c.includes("news") || c.includes("সংবাদ") || c.includes("national") || c.includes("politics")) return "News";
+  return "News";
 }
 
 function timeAgo(dateStr: string | null | undefined): string {
@@ -203,24 +103,32 @@ function timeAgo(dateStr: string | null | undefined): string {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+function getNewsImageUrl(featured_image: string | null | undefined): string {
+  if (!featured_image) return "";
+  if (featured_image.startsWith("http://") || featured_image.startsWith("https://")) return featured_image;
+  return `/news/news-uploads/${featured_image}`;
+}
+
 async function fetchNewsStories(): Promise<Story[]> {
   try {
-    const r = await fetch(`${NEWS_API_BASE}/news?limit=12&page=1`, { signal: AbortSignal.timeout(5000) });
+    const r = await fetch(`${NEWS_API_BASE}/news?limit=30&page=1`, { signal: AbortSignal.timeout(6000) });
     if (!r.ok) return [];
     const data = await r.json();
     const arr = data.articles ?? [];
     if (!Array.isArray(arr) || arr.length === 0) return [];
-    return arr.map((a: Record<string, unknown>) => ({
-      id: a.id as number,
-      title: (a.title_en || a.title_bn || "") as string,
-      titleBn: a.title_bn as string | undefined,
-      image: (a.featured_image || "") as string,
-      category: "News" as Category,
-      source: (a.source_name || "Sholok News") as string,
-      time: timeAgo(a.publish_at as string) || "Recently",
-      href: `/news/article/${a.slug as string}`,
-      isDemo: false,
-    }));
+    return arr
+      .filter((a: Record<string, unknown>) => a.slug && (a.title_en || a.title_bn))
+      .map((a: Record<string, unknown>) => ({
+        id: a.id as number,
+        title: (a.title_en || a.title_bn || "") as string,
+        titleBn: a.title_bn as string | undefined,
+        image: getNewsImageUrl(a.featured_image as string | null | undefined),
+        category: mapNewsCategoryToDiscovery((a.category_name as string) || ""),
+        source: (a.source_name || "Sholok News") as string,
+        time: timeAgo(a.publish_at as string) || "Recently",
+        href: `/news/article/${a.slug as string}`,
+        openInNewTab: false,
+      }));
   } catch {
     return [];
   }
@@ -238,29 +146,32 @@ async function fetchBlogStories(): Promise<Story[]> {
       const data = await r.json();
       const arr = Array.isArray(data) ? data : (data.posts ?? data.data ?? data.articles ?? []);
       if (!Array.isArray(arr) || arr.length === 0) continue;
-      const stories: Story[] = arr.map((p: Record<string, unknown>, i: number) => {
-        const catObj = p.category as Record<string, unknown> | undefined;
-        const catName =
-          (catObj?.name_en as string) ||
-          (catObj?.nameEn as string) ||
-          (p.category_name_en as string) ||
-          (p.category_name as string) ||
-          "";
-        const img = (p.featuredImage || p.featured_image) as string | null | undefined;
-        const dateStr = (p.publishedAt || p.published_at || p.createdAt || p.created_at) as string | undefined;
-        return {
-          id: (p.id as number) ?? i,
-          title: (p.titleEn || p.title_en || p.title) as string,
-          titleBn: (p.titleBn || p.title_bn) as string | undefined,
-          image: img ? (img.startsWith("http") ? img : `${BLOG_BASE}${img}`) : "",
-          category: (mapBlogToCategory(catName) ?? "News") as Category,
-          source: "SHOLOK Blog",
-          time: timeAgo(dateStr) || "Recently",
-          href: `${BLOG_BASE}/${p.slug as string}`,
-          isDemo: false,
-        };
-      });
-      return stories;
+      const stories: Story[] = arr
+        .filter((p: Record<string, unknown>) => p.slug && (p.titleEn || p.title_en || p.title))
+        .map((p: Record<string, unknown>, i: number) => {
+          const catObj = p.category as Record<string, unknown> | undefined;
+          const catName =
+            (catObj?.name_en as string) ||
+            (catObj?.nameEn as string) ||
+            (p.category_name_en as string) ||
+            (p.category_name as string) ||
+            "";
+          const img = (p.featuredImage || p.featured_image) as string | null | undefined;
+          const dateStr = (p.publishedAt || p.published_at || p.createdAt || p.created_at) as string | undefined;
+          const slug = p.slug as string;
+          return {
+            id: (p.id as number) ?? i,
+            title: (p.titleEn || p.title_en || p.title) as string,
+            titleBn: (p.titleBn || p.title_bn) as string | undefined,
+            image: img ? (img.startsWith("http") ? img : `${BLOG_BASE}${img}`) : "",
+            category: mapBlogCategoryToDiscovery(catName),
+            source: "SHOLOK Blog",
+            time: timeAgo(dateStr) || "Recently",
+            href: `${BLOG_BASE}/${slug}`,
+            openInNewTab: true,
+          };
+        });
+      if (stories.length > 0) return stories;
     } catch {}
   }
   return [];
@@ -271,44 +182,31 @@ const DiscoverySection = () => {
   const isBn = language === "BN";
 
   const [activeCategory, setActiveCategory] = useState<Category>("For You");
-  const [blogStories, setBlogStories] = useState<Story[]>([]);
-  const [newsStories, setNewsStories] = useState<Story[]>([]);
+  const [stories, setStories] = useState<Story[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    Promise.all([fetchBlogStories(), fetchNewsStories()])
-      .then(([blog, news]) => {
-        setBlogStories(blog);
-        setNewsStories(news);
+    Promise.all([fetchNewsStories(), fetchBlogStories()])
+      .then(([news, blog]) => {
+        // Deduplicate by id; news first (real database content)
+        const seen = new Set<string | number>();
+        const combined: Story[] = [];
+        for (const s of [...news, ...blog]) {
+          if (!seen.has(s.id)) {
+            seen.add(s.id);
+            combined.push(s);
+          }
+        }
+        setStories(combined);
       })
       .finally(() => setLoading(false));
   }, []);
 
-  const allStories = useCallback((): Story[] => {
-    // Use real news stories for News category; blog + demo for everything else
-    const combined = [...newsStories, ...blogStories];
-    // Fill in demo stories for categories not covered by real content
-    const coveredCategories = new Set(combined.map(s => s.category));
-    for (const demo of DEMO_STORIES) {
-      if (!coveredCategories.has(demo.category)) {
-        combined.push(demo);
-        coveredCategories.add(demo.category);
-      }
-    }
-    for (const demo of DEMO_STORIES) {
-      if (demo.category !== "News" && !combined.find(s => s.id === demo.id)) {
-        combined.push(demo);
-      }
-    }
-    return combined;
-  }, [blogStories, newsStories]);
-
   const getFiltered = useCallback((): Story[] => {
-    const all = allStories();
-    if (activeCategory === "For You") return all;
-    return all.filter(s => s.category === activeCategory);
-  }, [activeCategory, allStories]);
+    if (activeCategory === "For You") return stories;
+    return stories.filter(s => s.category === activeCategory);
+  }, [activeCategory, stories]);
 
   const filtered = getFiltered();
   const displayCount = expanded ? Math.min(filtered.length, PAGE_SIZE * 2) : PAGE_SIZE;
@@ -383,8 +281,8 @@ const DiscoverySection = () => {
                 <article key={story.id} className="min-w-0">
                   <a
                     href={story.href}
-                    target={story.category === "News" ? "_self" : "_blank"}
-                    rel={story.category === "News" ? undefined : "noopener noreferrer"}
+                    target={story.openInNewTab ? "_blank" : "_self"}
+                    rel={story.openInNewTab ? "noopener noreferrer" : undefined}
                     className="block group"
                   >
                     {story.image ? (
@@ -422,7 +320,6 @@ const DiscoverySection = () => {
                     <span className="mt-1 block text-[10px] text-muted-foreground">
                       {story.source}
                       {story.time ? ` · ${story.time}` : ""}
-                      {story.isDemo ? " · Editorial" : ""}
                     </span>
                   </a>
                 </article>
