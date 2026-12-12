@@ -152,7 +152,7 @@ export function ServiceMenu({
             {/* About Sholok */}
             <AccordionItem value="about" className="border-0">
               <AccordionTrigger className="px-5 py-3.5 text-sm font-semibold hover:no-underline">
-                {isBn ? "শলোক সম্পর্কে" : "About Sholok"}
+                {isBn ? "শোলক সম্পর্কে" : "About Sholok"}
               </AccordionTrigger>
               <AccordionContent className="pb-2">
                 <div className="flex flex-col px-2">

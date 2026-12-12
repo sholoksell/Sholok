@@ -199,10 +199,6 @@ const Login = () => {
               </Link>
             </p>
             <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
-              <Link to="/register" className="hover:text-foreground hover:underline transition-colors">
-                {isBn ? "আইডি খুঁজুন" : "Find ID"}
-              </Link>
-              <span className="text-border">|</span>
               <Link to="/home" className="hover:text-foreground hover:underline transition-colors">
                 {isBn ? "হোমে ফিরুন" : "Back to home"}
               </Link>

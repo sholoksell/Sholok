@@ -90,7 +90,7 @@ const OrdersSignIn = () => {
 
           <p className="text-xs text-gray-600 mt-4 leading-relaxed">
             {isBn
-              ? "চালিয়ে যাওয়ার মাধ্যমে আপনি শলোকের "
+              ? "চালিয়ে যাওয়ার মাধ্যমে আপনি শোলকের "
               : "By continuing, you agree to Sholok's "}
             <a href="/terms" className="text-[#0066C0] hover:text-[#c45500] hover:underline">
               {isBn ? "ব্যবহারের শর্তাবলী" : "Conditions of Use"}
@@ -118,7 +118,7 @@ const OrdersSignIn = () => {
         <div className="w-full max-w-sm flex items-center gap-3">
           <div className="flex-1 h-px bg-gray-300" />
           <span className="text-xs text-gray-500 whitespace-nowrap">
-            {isBn ? "শলোকে নতুন?" : "New to Sholok?"}
+            {isBn ? "শোলকে নতুন?" : "New to Sholok?"}
           </span>
           <div className="flex-1 h-px bg-gray-300" />
         </div>
@@ -135,7 +135,7 @@ const OrdersSignIn = () => {
             boxShadow: "0 1px 0 rgba(255,255,255,.6) inset",
           }}
         >
-          {isBn ? "আপনার শলোক অ্যাকাউন্ট তৈরি করুন" : "Create your Sholok account"}
+          {isBn ? "আপনার শোলক অ্যাকাউন্ট তৈরি করুন" : "Create your Sholok account"}
         </Link>
       </div>
 

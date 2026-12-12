@@ -17,10 +17,6 @@ const LoginWidget = () => {
 
       <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
         <button className="hover:text-foreground transition-colors">
-          Find ID
-        </button>
-        <span>|</span>
-        <button className="hover:text-foreground transition-colors">
           find password
         </button>
         <span>|</span>

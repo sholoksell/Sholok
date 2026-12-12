@@ -8,6 +8,11 @@ import {
 
 const BRAND_PURPLE = "#5D0096";
 
+const ALLOWED_NEWS_CATEGORIES = new Set([
+  "national", "politics", "business", "world",
+  "health", "sports", "entertainment", "lifestyle",
+]);
+
 // ── Safe time formatter ──────────────────────────────────────────────────────
 function safeTime(isoStr: string, language: string): string {
   if (!isoStr) return "";
@@ -244,7 +249,7 @@ const NewsStand = () => {
   useEffect(() => {
     setCatLoading(true);
     newsService.getCategories()
-      .then(data => { if (mounted.current) setCategories(data); })
+      .then(data => { if (mounted.current) setCategories(data.filter(c => ALLOWED_NEWS_CATEGORIES.has(c.slug))); })
       .catch(() => {})
       .finally(() => { if (mounted.current) setCatLoading(false); });
   }, []);
@@ -275,22 +280,13 @@ const NewsStand = () => {
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5 sm:py-6">
 
         {/* ── Section header ── */}
-        <div className="flex items-start sm:items-center justify-between gap-2 mb-4">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-base sm:text-lg font-black text-foreground tracking-tight leading-tight">
-              {bn ? "আজকের গুরুত্বপূর্ণ খবর" : "Today's Highlights"}
-            </h2>
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground border border-border rounded px-1.5 py-0.5 leading-tight">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
-              {bn ? "সরাসরি খবর" : "Live news"}
-            </span>
-          </div>
+        <div className="flex items-center justify-end gap-2 mb-4">
           <a
             href="/news/"
             className="flex items-center gap-1 text-sm font-semibold flex-shrink-0 hover:underline"
             style={{ color: BRAND_PURPLE }}
           >
-            {bn ? "সব খবর দেখুন" : "View all news"}
+            {bn ? "নিউজ হোম" : "News Home"}
             <ArrowRight className="w-3.5 h-3.5" />
           </a>
         </div>

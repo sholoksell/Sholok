@@ -27,7 +27,7 @@ const HomeHeader = () => {
         className="sticky top-0 z-50 bg-background border-b border-border shadow-sm"
         style={{ height: headerHeight }}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-full flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-full flex items-center gap-2">
 
           {/* Hamburger / close */}
           <button
@@ -41,13 +41,23 @@ const HomeHeader = () => {
             }
           </button>
 
+          {/* Logo / Brand — centered */}
+          <Link
+            to="/home"
+            className="flex items-center gap-2 mx-auto"
+            aria-label="Sholok Home"
+          >
+            <img src="/favicon.svg" alt="Sholok" className="w-7 h-7 flex-shrink-0" />
+            <span className="hidden sm:block font-black text-base tracking-tight text-foreground">SHOLOK</span>
+          </Link>
+
           {/* Right nav */}
           <nav className="flex items-center gap-0.5 flex-shrink-0">
             <Link
               to="/about"
               className="hidden lg:block text-sm text-muted-foreground hover:text-foreground px-2 py-1.5 rounded hover:bg-secondary/60 transition-colors whitespace-nowrap"
             >
-              {isBn ? "শলোক সম্পর্কে" : "About Sholok"}
+              {isBn ? "শোলক সম্পর্কে" : "About Sholok"}
             </Link>
             <button
               onClick={() => setServicesOpen(v => !v)}

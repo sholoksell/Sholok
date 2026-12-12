@@ -39,6 +39,15 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number];
 
+const FIXED_CATEGORIES = ["All", "Women's Clothing", "Men's Clothing", "Beauty & Makeup", "Fashion & Lifestyle"] as const;
+const CATEGORY_BN: Record<string, string> = {
+  "All": "সব",
+  "Women's Clothing": "মহিলা পোশাক",
+  "Men's Clothing": "পুরুষ পোশাক",
+  "Beauty & Makeup": "বিউটি ও মেকআপ",
+  "Fashion & Lifestyle": "ফ্যাশন ও লাইফস্টাইল",
+};
+
 const SORT_OPTIONS: { value: string; en: string; bn: string }[] = [
   { value: "recommended", en: "Recommended",        bn: "সুপারিশকৃত" },
   { value: "price_asc",   en: "Price: Low to High", bn: "দাম: কম থেকে বেশি" },
@@ -100,7 +109,6 @@ const ShoppingSection = () => {
 
   // Product data
   const [allProducts, setAllProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<string[]>(["All"]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -150,12 +158,6 @@ const ShoppingSection = () => {
           ? data.products
           : [];
         setAllProducts(list);
-        // Derive unique category names from actual product data
-        const catNames = new Set<string>();
-        list.forEach((p) => {
-          if (p.categoryId?.name) catNames.add(p.categoryId.name);
-        });
-        setCategories(["All", ...Array.from(catNames).sort()]);
       })
       .catch((e) => {
         if (e.name !== "AbortError") setError(true);
@@ -179,7 +181,15 @@ const ShoppingSection = () => {
     }
 
     if (activeCategory !== "All") {
-      list = list.filter((p) => p.categoryId?.name === activeCategory);
+      const cat = activeCategory.toLowerCase();
+      list = list.filter((p) => {
+        const name = (p.categoryId?.name || "").toLowerCase();
+        if (cat === "women's clothing") return name.includes("women");
+        if (cat === "men's clothing") return name.includes("men") && !name.includes("women");
+        if (cat === "beauty & makeup") return name.includes("beauty") || name.includes("makeup");
+        if (cat === "fashion & lifestyle") return name.includes("fashion") || name.includes("lifestyle");
+        return name === cat;
+      });
     }
 
     if (sort === "price_asc") list.sort((a, b) => getPrice(a) - getPrice(b));
@@ -234,7 +244,7 @@ const ShoppingSection = () => {
       {!isSpecialTab && (
         <div className="flex items-center gap-2 py-3 overflow-x-auto scrollbar-none">
           <div className="flex items-center gap-1.5 flex-1 min-w-0">
-            {categories.map((cat) => (
+            {FIXED_CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 onClick={() => goCat(cat)}
@@ -245,7 +255,7 @@ const ShoppingSection = () => {
                     : "border-transparent text-muted-foreground hover:text-foreground hover:bg-secondary/40",
                 ].join(" ")}
               >
-                {cat}
+                {isBn ? (CATEGORY_BN[cat] || cat) : cat}
               </button>
             ))}
           </div>

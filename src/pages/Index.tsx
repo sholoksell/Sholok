@@ -42,9 +42,6 @@ function SignInWidget({ isBn }: { isBn: boolean }) {
         </Link>
         <div className="mt-3 flex items-center justify-center gap-4">
           <Link to="/register" className="text-[10px] text-muted-foreground hover:text-foreground transition-colors">
-            {isBn ? "আইডি খুঁজুন" : "Find ID"}
-          </Link>
-          <Link to="/register" className="text-[10px] text-muted-foreground hover:text-foreground transition-colors">
             {isBn ? "পাসওয়ার্ড ভুলেছেন" : "Forgot Password"}
           </Link>
           <Link to="/register" className="text-[10px] text-muted-foreground hover:text-foreground transition-colors">

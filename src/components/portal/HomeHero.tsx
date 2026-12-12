@@ -27,7 +27,7 @@ const HomeHero = () => {
         <p className="text-center text-xs text-muted-foreground mt-3 leading-relaxed">
           {isBn ? "আপনার প্রতিদিনের সংযোগ।" : "Your everyday, connected."}{" "}
           <Link to="/about" className="font-medium hover:underline" style={{ color: BRAND }}>
-            {isBn ? "শলোকের জগৎ আবিষ্কার করুন ↗" : "Discover the world of SHOLOK ↗"}
+            {isBn ? "শোলকের জগৎ আবিষ্কার করুন ↗" : "Discover the world of SHOLOK ↗"}
           </Link>
         </p>
       </div>

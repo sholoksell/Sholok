@@ -46,7 +46,7 @@ const INTENT_META: Record<SholokIntent, { icon: React.ReactNode; color: string; 
   videos:      { icon: <span className="text-sm">🎬</span>,       color: "#dc2626", label: "Videos",      labelBn: "ভিডিও" },
   smartstore:  { icon: <span className="text-sm">🏪</span>,       color: "#7c3aed", label: "Smart Store", labelBn: "স্মার্ট স্টোর" },
   knowledge:   { icon: <span className="text-sm">🎓</span>,       color: "#0369a1", label: "Knowledge",   labelBn: "জ্ঞান" },
-  general:     { icon: <Sparkles className="w-3.5 h-3.5" />,     color: BRAND,     label: "SHOLOK AI",   labelBn: "শলোক AI" },
+  general:     { icon: <Sparkles className="w-3.5 h-3.5" />,     color: BRAND,     label: "SHOLOK AI",   labelBn: "শোলক AI" },
 };
 
 // ── Product card (mini) ───────────────────────────────────────────────────────

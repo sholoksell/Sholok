@@ -82,7 +82,7 @@ const DateBar = () => {
             className="font-semibold whitespace-nowrap hover:underline hidden sm:inline"
             style={{ color: BRAND }}
           >
-            {isBn ? "শলোক আপনার করুন ↗" : "Make SHOLOK yours ↗"}
+            {isBn ? "শোলক আপনার করুন ↗" : "Make SHOLOK yours ↗"}
           </Link>
         </div>
       </div>
