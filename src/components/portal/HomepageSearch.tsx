@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { ShoppingBag, AlertCircle, Loader2, LayoutGrid, ArrowRight } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -24,6 +24,57 @@ interface Category {
   nameBn: string;
   slug: string;
 }
+
+// ── Keyword highlight helpers ─────────────────────────────────────────────────
+
+function buildHighlightRanges(text: string, query: string): [number, number][] {
+  if (!query.trim() || !text) return [];
+  const tokens = query.trim().split(/\s+/).filter(Boolean);
+  const lowerText = text.toLowerCase();
+  const ranges: [number, number][] = [];
+  for (const token of tokens) {
+    const lower = token.toLowerCase();
+    let pos = 0;
+    while (pos < lowerText.length) {
+      const idx = lowerText.indexOf(lower, pos);
+      if (idx === -1) break;
+      ranges.push([idx, idx + lower.length]);
+      pos = idx + 1;
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const r of ranges) {
+    if (!merged.length || r[0] >= merged[merged.length - 1][1]) {
+      merged.push([r[0], r[1]]);
+    } else {
+      merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], r[1]);
+    }
+  }
+  return merged;
+}
+
+interface HighlightProps { text: string; query: string; }
+
+const HighlightText = ({ text, query }: HighlightProps) => {
+  const ranges = buildHighlightRanges(text, query);
+  if (!ranges.length) return <>{text}</>;
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (cursor < start) parts.push(<span key={`t${cursor}`}>{text.slice(cursor, start)}</span>);
+    parts.push(
+      <span key={`h${start}`} style={{ background: "#dc2626", color: "#fff", borderRadius: "3px", padding: "0 2px", margin: "0 1px" }}>
+        {text.slice(start, end)}
+      </span>
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) parts.push(<span key={`t${cursor}`}>{text.slice(cursor)}</span>);
+  return <>{parts}</>;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 function getThumbUrl(thumbnail: string): string {
   if (!thumbnail) return "";
@@ -207,8 +258,8 @@ const HomepageSearch = ({ query }: HomepageSearchProps) => {
                 </div>
                 {/* Info */}
                 <div className="p-3 flex flex-col flex-1">
-                  {catName && <p className="text-[10px] text-muted-foreground mb-0.5 truncate">{catName}</p>}
-                  <p className="text-sm font-medium line-clamp-2 leading-snug mb-auto">{name}</p>
+                  {catName && <p className="text-[10px] text-muted-foreground mb-0.5 truncate"><HighlightText text={catName} query={debouncedQ} /></p>}
+                  <p className="text-sm font-medium line-clamp-2 leading-snug mb-auto"><HighlightText text={name} query={debouncedQ} /></p>
                   <div className="flex items-center gap-2 flex-wrap mt-2">
                     <span className="text-primary font-bold text-sm">৳{price.toLocaleString()}</span>
                     {originalPrice && (
