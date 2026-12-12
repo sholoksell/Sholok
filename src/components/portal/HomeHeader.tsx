@@ -47,7 +47,6 @@ const HomeHeader = () => {
             className="flex items-center gap-2 mx-auto"
             aria-label="Sholok Home"
           >
-            <img src="/favicon.svg" alt="Sholok" className="w-7 h-7 flex-shrink-0" />
             <span className="hidden sm:block font-black text-base tracking-tight text-foreground">SHOLOK</span>
           </Link>
 
