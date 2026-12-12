@@ -194,8 +194,7 @@ const Index = () => {
   const toggleRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  const wordCount = liveQuery.trim().split(/\s+/).filter(Boolean).length;
-  const isSearchMode = wordCount >= 3;
+  const isSearchMode = liveQuery.trim().length > 0;
 
   // Escape key closes drawer
   useEffect(() => {
