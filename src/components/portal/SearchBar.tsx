@@ -37,6 +37,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
   const wrapRef        = useRef<HTMLDivElement>(null);
   const imageInputRef  = useRef<HTMLInputElement>(null);
   const timer          = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userTyped      = useRef(false); // only true after user manually edits
 
   useEffect(() => { setQuery(initialQuery); }, [initialQuery]);
   useEffect(() => { try { localStorage.setItem(MODE_KEY, inputMode); } catch {} }, [inputMode]);
@@ -50,10 +51,10 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
-  // Live search (debounced 300ms) — dictionary hint API removed (endpoint not available)
+  // Live search (debounced 300ms) — min 3 chars, only after user has typed
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
-    if (!query.trim()) { setApi([]); setHints([]); setDrop(false); return; }
+    if (!query.trim() || query.trim().length < 3) { setApi([]); setHints([]); setDrop(false); return; }
 
     timer.current = setTimeout(async () => {
       const { q, qEn } = buildSearchTerms(query.trim(), inputMode);
@@ -61,7 +62,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
         const results = await searchService.getSuggestions(q, qEn);
         setApi(results);
       } catch { setApi([]); }
-      setDrop(true);
+      if (userTyped.current) setDrop(true);
     }, 300);
   }, [query, inputMode]);
 
@@ -78,7 +79,10 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value);
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    userTyped.current = true;
+    setQuery(e.target.value);
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -230,7 +234,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
               value={query}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
-              onFocus={() => hasDropContent && setDrop(true)}
+              onFocus={() => hasDropContent && userTyped.current && setDrop(true)}
               placeholder={isListening
                 ? (language === "BN" ? "শুনছি…" : "Listening…")
                 : t("searchPlaceholder")}
@@ -343,7 +347,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
               value={query}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
-              onFocus={() => hasDropContent && setDrop(true)}
+              onFocus={() => hasDropContent && userTyped.current && setDrop(true)}
               placeholder={language === "BN" ? "খবর, ব্লগ এবং পণ্য খুঁজুন..." : "Search for news, blogs, products..."}
               className="flex-1 min-w-0 bg-transparent text-gray-900 placeholder:text-gray-400 focus:outline-none text-sm px-3"
               lang={inputMode === "BN" ? "bn" : "en"}
@@ -399,7 +403,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false }: SearchBa
             value={query}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
-            onFocus={() => hasDropContent && setDrop(true)}
+            onFocus={() => hasDropContent && userTyped.current && setDrop(true)}
             placeholder={isListening
               ? (language === "BN" ? "শুনছি…" : "Listening…")
               : t("searchPlaceholder")}
