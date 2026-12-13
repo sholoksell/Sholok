@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { Menu, X, User } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -47,7 +47,7 @@ const HomeHeader = () => {
             className="flex items-center gap-2 mx-auto"
             aria-label="Sholok Home"
           >
-            <span className="hidden sm:block font-black text-base tracking-tight text-foreground">SHOLOK</span>
+            <span className="hidden sm:block font-black text-base tracking-tight text-foreground" style={{ visibility: 'hidden' }}>SHOLOK</span>
           </Link>
 
           {/* Right nav */}
