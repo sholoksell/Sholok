@@ -16,14 +16,14 @@ const EXTERNAL_PATHS = new Set([
 ]);
 
 const SHORTCUTS = [
-  { icon: ShoppingCart, label: "shopping",  color: "bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400",         path: "http://shopping.sholok.com" },
-  { icon: Newspaper,    label: "news",      color: "bg-slate-100 text-slate-600 dark:bg-slate-900/30 dark:text-slate-400",     path: "/news" },
-  { icon: Tv,           label: "tv",        color: "bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400", path: "/tv" },
-  { icon: FileText,     label: "blog",      color: "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400", path: "https://blog.sholok.com" },
-  { icon: Mail,         label: "mail",      color: "bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400",         path: "/mail/" },
-  { icon: Music,        label: "music",     color: "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400", path: "/music/" },
-  { icon: Briefcase,    label: "jobPortal", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",     path: "/job-portal/" },
+  { icon: ShoppingCart, label: "shopping",  color: "bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400",         path: "https://shopping.sholok.com" },
+  { icon: Newspaper,    label: "news",      color: "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400",     path: "/news" },
   { icon: MapPin,       label: "maps",      color: "bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400",         path: "/maps" },
+  { icon: Store,        label: "smartStore",color: "bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400",         path: "/smartstore" },
+  { icon: Briefcase,    label: "jobPortal", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",         path: "/job-portal/" },
+  { icon: Languages,    label: "translate", color: "bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400", path: "/translate" },
+  { icon: Tv,           label: "tv",        color: "bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400", path: "/VideoPlatform/" },
+  { icon: Building2,    label: "realEstate",color: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400",     path: "/realestate" },
 ] as const;
 
 const ALL_SERVICES = [
