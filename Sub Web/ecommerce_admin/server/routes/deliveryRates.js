@@ -1,4 +1,4 @@
-const express = require('express');
+﻿const express = require('express');
 const router  = express.Router();
 const pool    = require('../db');
 const auth    = require('../middleware/auth');
@@ -717,7 +717,10 @@ router.get('/store-locations', async (req, res) => {
 });
 
 router.get('/charge', async (req, res) => {
-  const { division, district, area, weight = 1, storeLocation } = req.query;
+  const { division, district, area, weight = 1 } = req.query;
+  // When no storeLocation is passed, default to the buyer's division so the
+  // same-division store assignment is chosen (e.g. Dhaka buyer => Dhaka store => 100).
+  const storeLocation = req.query.storeLocation || division || undefined;
   const kg = Math.max(1, parseFloat(weight) || 1);
   try {
     // Check if this area is explicitly disabled
