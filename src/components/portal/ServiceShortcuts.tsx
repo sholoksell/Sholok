@@ -59,7 +59,8 @@ const ServiceLink = ({
 };
 
 const ServiceShortcuts = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isBn = language === "BN";
   const [moreOpen, setMoreOpen] = useState(false);
   const popupRef = useRef<HTMLDivElement>(null);
 
@@ -108,7 +109,7 @@ const ServiceShortcuts = () => {
           <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center bg-secondary hover:bg-secondary/70 group-hover:scale-110 transition-transform duration-200 shadow-sm border border-border/40">
             <MoreHorizontal className="w-4 h-4 sm:w-5 sm:h-5 text-muted-foreground" />
           </div>
-          <span className={labelStyle}>{t("all" as Parameters<typeof t>[0]) || "더보기"}</span>
+          <span className={labelStyle}>{isBn ? "আরও" : "More"}</span>
         </button>
       </div>
 
