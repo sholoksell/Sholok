@@ -1,8 +1,7 @@
 import SearchBar from "@/components/portal/SearchBar";
-import AIMode from "@/components/portal/AIMode";
 import ServiceShortcuts from "@/components/portal/ServiceShortcuts";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 const BRAND = "#5D0096";
 
@@ -11,8 +10,6 @@ interface HomeHeroProps { onQueryChange?: (q: string) => void; }
 const HomeHero = ({ onQueryChange }: HomeHeroProps) => {
   const { language } = useLanguage();
   const isBn = language === "BN";
-  const [searchParams] = useSearchParams();
-  const aiDefaultOpen = searchParams.get("mode") === "ai";
 
   return (
     <section className="bg-background pt-5 pb-4 sm:pt-8 sm:pb-5 border-b border-border/50">
@@ -35,8 +32,6 @@ const HomeHero = ({ onQueryChange }: HomeHeroProps) => {
         </p>
         <ServiceShortcuts />
       </div>
-      {/* AI Mode — directly below search */}
-      <AIMode defaultOpen={aiDefaultOpen} />
     </section>
   );
 };

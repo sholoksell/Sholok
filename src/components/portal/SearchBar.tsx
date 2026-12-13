@@ -1,6 +1,6 @@
-import { Mic, MicOff, Camera, Search, X, Tag, LayoutGrid, Sparkles, ChevronDown } from "lucide-react";
+import { Mic, MicOff, Camera, Search, X, Tag, LayoutGrid, ChevronDown } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { transliterateWord, transliterateText, buildSearchTerms } from "@/lib/transliteration";
 import { searchService, SuggestionItem, getLocalizedName } from "@/services/search.service";
@@ -29,6 +29,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryCha
   const [dictHints,  setHints]    = useState<{ en: string; bn: string }[]>([]);
   const [showDrop,   setDrop]     = useState(false);
   const [isListening,   setListening]   = useState(false);
+  const [voiceError,    setVoiceError]  = useState<string | null>(null);
   const [imageFile,     setImageFile]   = useState<File | null>(null);
 
   const navigate       = useNavigate();
@@ -98,8 +99,14 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryCha
 
   // ── Voice search ────────────────────────────────────────────────────────────
   const handleVoiceSearch = () => {
+    setVoiceError(null);
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return;
+    if (!SR) {
+      setVoiceError(language === "BN"
+        ? "আপনার ব্রাউজার ভয়েস সার্চ সাপোর্ট করে না। Chrome ব্যবহার করুন।"
+        : "Voice search not supported. Please use Chrome.");
+      return;
+    }
     const rec = new SR();
     rec.lang = inputMode === "BN" ? "bn-BD" : "en-US";
     rec.interimResults = false;
@@ -109,11 +116,29 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryCha
     rec.onresult = (e: any) => {
       const text = e.results[0][0].transcript;
       setQuery(text);
+      userTyped.current = true;
       setListening(false);
-      navigate(`/search?q=${encodeURIComponent(text)}`);
+      setVoiceError(null);
+      if (onQueryChange) {
+        onQueryChange(text);
+      } else {
+        navigate(`/search?q=${encodeURIComponent(text)}`);
+      }
     };
-    rec.onerror = () => setListening(false);
-    rec.onend   = () => setListening(false);
+    rec.onerror = (e: any) => {
+      setListening(false);
+      const msgs: Record<string, [string, string]> = {
+        "not-allowed":    ["মাইক্রোফোন অনুমতি দেওয়া হয়নি", "Microphone permission denied"],
+        "audio-capture":  ["মাইক্রোফোন পাওয়া যাচ্ছে না", "Microphone not available"],
+        "no-speech":      ["কোনো কথা শোনা যায়নি", "No speech detected — try again"],
+        "network":        ["নেটওয়ার্ক সমস্যা", "Network error — check connection"],
+        "aborted":        ["", ""],
+      };
+      const [bn, en] = msgs[e.error] ?? ["ভয়েস সার্চ ব্যর্থ হয়েছে", "Voice search failed"];
+      const msg = language === "BN" ? bn : en;
+      if (msg) setVoiceError(msg);
+    };
+    rec.onend = () => setListening(false);
   };
 
   // ── Image search ────────────────────────────────────────────────────────────
@@ -301,13 +326,6 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryCha
             <span>{language === "BN" ? "ছবি" : "Image"}</span>
           </button>
 
-          {/* AI Mode */}
-          <Link to="/search?mode=ai"
-            className={`${toolbarBtn} ${toolbarIdle} text-primary border-primary/30 hover:border-primary/60`}>
-            <Sparkles className="w-4 h-4" />
-            <span>{language === "BN" ? "AI মোড" : "AI Mode"}</span>
-          </Link>
-
           {/* BN / EN toggle */}
           <div className={`${toolbarBtn} ${toolbarIdle} p-1 gap-0.5`} role="group" aria-label="Input language">
             {(["BN", "EN"] as InputMode[]).map(m => (
@@ -322,6 +340,9 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryCha
           </div>
         </div>
 
+        {voiceError && (
+          <p className="text-center text-xs text-red-500 mt-2">{voiceError}</p>
+        )}
         <ImageSearchModal file={imageFile} onClose={() => setImageFile(null)} />
       </div>
     );
