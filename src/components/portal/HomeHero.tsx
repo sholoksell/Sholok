@@ -1,5 +1,6 @@
 import SearchBar from "@/components/portal/SearchBar";
 import AIMode from "@/components/portal/AIMode";
+import ServiceShortcuts from "@/components/portal/ServiceShortcuts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -32,6 +33,7 @@ const HomeHero = ({ onQueryChange }: HomeHeroProps) => {
             {isBn ? "শোলকের জগৎ আবিষ্কার করুন ↗" : "Discover the world of SHOLOK ↗"}
           </Link>
         </p>
+        <ServiceShortcuts />
       </div>
       {/* AI Mode — directly below search */}
       <AIMode defaultOpen={aiDefaultOpen} />

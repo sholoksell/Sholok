@@ -141,7 +141,7 @@ async function fetchBlogStories(): Promise<Story[]> {
   ];
   for (const path of paths) {
     try {
-      const r = await fetch(`${BLOG_BASE}${path}`, { signal: AbortSignal.timeout(5000) });
+      const r = await fetch(`${BLOG_BASE}${path}`, { signal: AbortSignal.timeout(2000) });
       if (!r.ok) continue;
       const data = await r.json();
       const arr = Array.isArray(data) ? data : (data.posts ?? data.data ?? data.articles ?? []);
@@ -187,20 +187,20 @@ const DiscoverySection = () => {
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    Promise.all([fetchNewsStories(), fetchBlogStories()])
-      .then(([news, blog]) => {
-        // Deduplicate by id; news first (real database content)
-        const seen = new Set<string | number>();
-        const combined: Story[] = [];
-        for (const s of [...news, ...blog]) {
-          if (!seen.has(s.id)) {
-            seen.add(s.id);
-            combined.push(s);
-          }
-        }
-        setStories(combined);
-      })
-      .finally(() => setLoading(false));
+    let alive = true;
+    fetchNewsStories().then(news => {
+      if (!alive) return;
+      setStories(news);
+      setLoading(false);
+      fetchBlogStories().then(blog => {
+        if (!alive || blog.length === 0) return;
+        setStories(prev => {
+          const seen = new Set(prev.map(s => s.id));
+          return [...prev, ...blog.filter(s => !seen.has(s.id))];
+        });
+      }).catch(() => {});
+    }).catch(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, []);
 
   const getFiltered = useCallback((): Story[] => {
