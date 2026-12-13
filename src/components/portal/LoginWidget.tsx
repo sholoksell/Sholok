@@ -1,17 +1,17 @@
-import { Link } from "react-router-dom";
+﻿import { Link } from "react-router-dom";
 
 const LoginWidget = () => {
   return (
     <div className="widget-card animate-fade-in">
       <p className="text-sm text-muted-foreground text-center mb-4">
-        Use Sholok Web more safely and conveniently
+        Use Internet and Technology Conglomerate Company more safely and conveniently
       </p>
 
       <Link to="/login" className="login-button mb-4">
         <span className="w-6 h-6 rounded bg-primary-foreground flex items-center justify-center text-primary font-bold text-sm">
           S
         </span>
-        <span className="text-primary-foreground font-semibold">Sholok Web</span>
+        <span className="text-primary-foreground font-semibold">Internet and Technology Conglomerate Company</span>
         <span className="text-primary-foreground/90">log in</span>
       </Link>
 
