@@ -298,8 +298,8 @@ const Header = () => {
           {/* Logo */}
           <Link to="/home" className="flex-shrink-0 select-none group mr-1">
             <span
-              className="font-logo text-xl font-black tracking-tight leading-none px-3 py-1 rounded-md group-hover:opacity-90 transition-all invisible"
-              style={{ backgroundColor: LOGO_BG, color: LOGO_COLOR }}
+              className="font-logo text-xl font-black tracking-tight leading-none px-3 py-1 rounded-md group-hover:opacity-90 transition-all"
+              style={{ backgroundColor: LOGO_BG, color: LOGO_COLOR, visibility: 'hidden' }}
             >
               SHOLOK
             </span>
