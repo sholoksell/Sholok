@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import {
   Bell, User, Menu, X, Search,
   Mail, Coffee, ShoppingCart as CartIcon, Newspaper, LineChart, MapPin,
@@ -298,7 +298,7 @@ const Header = () => {
           {/* Logo */}
           <Link to="/home" className="flex-shrink-0 select-none group mr-1">
             <span
-              className="font-logo text-xl font-black tracking-tight leading-none px-3 py-1 rounded-md group-hover:opacity-90 transition-all"
+              className="font-logo text-xl font-black tracking-tight leading-none px-3 py-1 rounded-md group-hover:opacity-90 transition-all invisible"
               style={{ backgroundColor: LOGO_BG, color: LOGO_COLOR }}
             >
               SHOLOK
@@ -337,8 +337,8 @@ const Header = () => {
           </div>
 
           {/* Theme toggle */}
-          <div className="flex items-center">
-            <div className="h-6 w-px bg-white/20 mx-0.5" />
+          {/* Theme toggle */}
+          <div className="flex items-center hidden">
             <div className="[&>button]:text-white [&>button]:hover:bg-white/10">
               <ThemeToggle />
             </div>
