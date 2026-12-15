@@ -233,7 +233,7 @@ const NewsStand = () => {
   const bn = language === "BN";
 
   const [categories,    setCategories]  = useState<NewsCategory[]>([]);
-  const [activeCategory, setActive]     = useState("");
+  const [activeCategory, setActive]     = useState("national");
   const [articles,      setArticles]    = useState<NewsArticle[]>([]);
   const [loading,       setLoading]     = useState(true);
   const [catLoading,    setCatLoading]  = useState(true);

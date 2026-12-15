@@ -68,6 +68,8 @@ function PromoWidget({ isBn }: { isBn: boolean }) {
         src="https://images.unsplash.com/photo-1556228453-efd6c1ff04f6?w=600&h=400&fit=crop&q=80"
         alt=""
         aria-hidden
+        loading="lazy"
+        fetchPriority="low"
         className="absolute inset-0 w-full h-full object-cover"
       />
       {/* Overlay */}
@@ -114,6 +116,7 @@ function FeaturedProductWidget({ isBn }: { isBn: boolean }) {
       <div className="flex gap-3 items-center px-4 py-4">
         <img
           src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&h=200&fit=crop&q=80"
+          loading="lazy"
           alt={isBn ? "স্টুডিও ওয়্যারলেস হেডফোন" : "Studio Wireless Headphones"}
           className="w-20 h-20 sm:w-[105px] sm:h-[105px] object-cover rounded-md flex-shrink-0"
           onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
