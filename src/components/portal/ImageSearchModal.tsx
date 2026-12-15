@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { X, Search, ShoppingBag } from "lucide-react";
 
 interface SearchResult {
@@ -23,32 +23,39 @@ export function ImageSearchModal({ file, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const didRun = useRef(false);
 
   useEffect(() => {
-    if (!file || didRun.current) return;
-    didRun.current = true;
+    if (!file) return;
 
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
+    setResults([]);
+    setError(null);
+    setLoading(true);
 
     const form = new FormData();
     form.append("image", file);
-    setLoading(true);
-    setError(null);
 
+    let cancelled = false;
     fetch(SEARCH_API, { method: "POST", body: form })
       .then(r => r.json())
       .then(data => {
-        setResults(data.results ?? []);
-        setLoading(false);
+        if (!cancelled) {
+          setResults(data.results ?? []);
+          setLoading(false);
+        }
       })
       .catch(() => {
-        setError("Search failed. Please try again.");
-        setLoading(false);
+        if (!cancelled) {
+          setError("Search failed. Please try again.");
+          setLoading(false);
+        }
       });
 
-    return () => URL.revokeObjectURL(url);
+    return () => {
+      cancelled = true;
+      URL.revokeObjectURL(url);
+    };
   }, [file]);
 
   if (!file) return null;

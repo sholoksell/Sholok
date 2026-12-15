@@ -38,10 +38,10 @@ const NewsRedirect = () => {
   return null;
 };
 
-// Smart Store redirect component - redirects to the actual SmartStore at shopping.sholok.com
+// Smart Store redirect - opens the independent Smart Store sub-app
 const SmartStoreRedirect = () => {
   useEffect(() => {
-    window.location.replace('https://shopping.sholok.com');
+    window.location.replace('/smart-store/');
   }, []);
   return null;
 };
