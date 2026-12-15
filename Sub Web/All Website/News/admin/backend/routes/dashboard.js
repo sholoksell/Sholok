@@ -31,10 +31,11 @@ router.get('/', auth, async (req, res) => {
       ORDER BY a.view_count DESC LIMIT 5`);
 
     const [recent] = await pool.query(`
-      SELECT a.id, a.title_en, a.title_bn, a.status, a.created_at,
+      SELECT a.id, a.title_en, a.title_bn, a.status, a.created_at, cat.name_en as category_name,
              u.name as created_by
       FROM news_articles a
       LEFT JOIN news_admin_users u ON a.created_by=u.id
+             LEFT JOIN news_categories cat ON a.category_id=cat.id
       ORDER BY a.created_at DESC LIMIT 10`);
 
     const [daily_stats] = await pool.query(`

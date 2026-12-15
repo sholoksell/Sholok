@@ -89,8 +89,8 @@ export default function Dashboard() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12 }}>
             {data.category_stats.map(c => (
               <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: 8, background: '#f8f5ff' }}>
-                <span style={{ fontSize: 13, color: '#444' }}>{c.name_en}</span>
-                <span style={{ fontWeight: 700, color: P, fontSize: 14 }}>{c.article_count}</span>
+                <span style={{ fontSize: 13, color: '#444' }}>{c.category || c.name_en}</span>
+                <span style={{ fontWeight: 700, color: P, fontSize: 14 }}>{c.count ?? c.article_count ?? 0}</span>
               </div>
             ))}
           </div>

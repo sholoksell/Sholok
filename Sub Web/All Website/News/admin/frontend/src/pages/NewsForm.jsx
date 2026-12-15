@@ -53,6 +53,7 @@ export default function NewsForm() {
   const [tab, setTab] = useState('en');
   const [uploading, setUploading] = useState(false);
   const [translating, setTranslating] = useState({});
+  const [slugEdited, setSlugEdited] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -93,7 +94,7 @@ export default function NewsForm() {
     setUploading(true);
     try {
       const fd = new FormData();
-      fd.append('file', file);
+      fd.append('image', file);
       const r = await api.postForm('/media/upload', fd);
       if (r.url) set('featured_image', r.url);
     } catch (err) {
@@ -111,7 +112,12 @@ export default function NewsForm() {
     setTranslating(t => ({ ...t, [key]: true }));
     try {
       const r = await api.post('/translate', { text, from: fromLang, to: toLang });
-      if (r.translation) set(`${field}_${toLang}`, r.translation);
+      if (r.translation) {
+        set(`${field}_${toLang}`, r.translation);
+        if (field === "title" && toLang === "en" && !isEdit && !slugEdited) {
+          set("slug", autoSlug(r.translation));
+        }
+      }
     } catch (err) {
       setError('Translation failed: ' + (err.message || 'Unknown error'));
     } finally {
@@ -182,7 +188,7 @@ export default function NewsForm() {
                 </div>
               </Field>
               <Field label="Slug" required>
-                <Input value={form.slug} onChange={e => set('slug', e.target.value)} placeholder="auto-generated from title" />
+                <Input value={form.slug} onChange={e => { set('slug', e.target.value); setSlugEdited(true); }} placeholder="auto-generated from title" />
               </Field>
               <Field label={`Summary (${tab === 'en' ? 'English' : 'Bengali'})`}>
                 <div style={{ display: 'flex', alignItems: 'flex-start' }}>
@@ -298,7 +304,7 @@ export default function NewsForm() {
               </div>
               <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleImageUpload} />
               {form.featured_image && (
-                <img src={form.featured_image} alt="" style={{ marginTop: 10, width: '100%', borderRadius: 8, maxHeight: 160, objectFit: 'cover' }} onError={e => { e.target.style.display = 'none'; }} />
+                <img src={form.featured_image} alt="" style={{ marginTop: 10, width: '100%', borderRadius: 8, maxHeight: 220, objectFit: 'contain', background: '#f8f5ff' }} onError={e => { e.target.style.display = 'none'; }} />
               )}
             </div>
 
