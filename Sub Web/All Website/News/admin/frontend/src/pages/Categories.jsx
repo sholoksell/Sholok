@@ -8,6 +8,7 @@ const empty = { name_en: '', name_bn: '', slug: '', description_en: '', descript
 export default function Categories() {
   const [cats, setCats] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [modal, setModal] = useState(null); // null | 'create' | {id}
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
@@ -15,7 +16,9 @@ export default function Categories() {
 
   const load = async () => {
     setLoading(true);
-    try { const r = await api.get('/categories?limit=100'); setCats(Array.isArray(r) ? r : (r.categories || [])); } catch {}
+    setLoadError('');
+    try { const r = await api.get('/categories?limit=100'); setCats(Array.isArray(r) ? r : (r.categories || [])); }
+    catch (e) { setLoadError(e.message || 'Failed to load categories'); }
     setLoading(false);
   };
 
@@ -53,6 +56,7 @@ export default function Categories() {
         <button onClick={openCreate} style={{ background: P, color: '#fff', border: 'none', padding: '9px 18px', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>+ Add Category</button>
       </div>
 
+      {loadError && <div style={{ background: '#fff0f0', border: '1px solid #D31710', borderRadius: 8, padding: '10px 14px', marginBottom: 16, color: '#D31710', fontSize: 14 }}>Error: {loadError}</div>}
       <div style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 2px 8px rgba(93,0,150,0.07)' }}>
         {loading ? <div style={{ padding: 40, textAlign: 'center', color: P }}>Loading…</div> :
           cats.length === 0 ? <div style={{ padding: 40, textAlign: 'center', color: '#888' }}>No categories yet.</div> : (

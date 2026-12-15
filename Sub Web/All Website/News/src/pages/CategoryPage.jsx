@@ -5,7 +5,12 @@ import { fetchNews } from '../utils/api';
 import { useInView } from '../hooks/useInView';
 
 function timeAgo(dateStr, isBn) {
-  const diff = Math.floor((Date.now() - new Date(dateStr)) / 60000);
+  if (!dateStr) return isBn ? '' : '';
+  const dt = new Date(dateStr);
+  if (isNaN(dt.getTime())) return isBn ? '' : '';
+  const diffMs = Date.now() - dt.getTime();
+  if (diffMs < 0) return isBn ? 'এইমাত্র' : 'Just now';
+  const diff = Math.floor(diffMs / 60000);
   if (diff < 1) return isBn ? 'এইমাত্র' : 'Just now';
   if (diff < 60) return isBn ? `${diff} মিনিট আগে` : `${diff}m ago`;
   const h = Math.floor(diff / 60);

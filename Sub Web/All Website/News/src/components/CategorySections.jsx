@@ -1,17 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
-import { fetchNews } from '../utils/api';
+import { fetchNews, fetchCategories } from '../utils/api';
 import { useInView } from '../hooks/useInView';
-
-const CATEGORIES = [
-  { key: 'national',      slug: 'national' },
-  { key: 'international', slug: 'international' },
-  { key: 'economy',       slug: 'economy' },
-  { key: 'sports',        slug: 'sports' },
-  { key: 'tech',          slug: 'technology' },
-  { key: 'health',        slug: 'health' },
-];
 
 function ArticleRow({ article, isBn, rank }) {
   const title = isBn && article.title_bn ? article.title_bn : article.title_en;
@@ -31,7 +22,7 @@ function ArticleRow({ article, isBn, rank }) {
   );
 }
 
-function CategoryBlock({ catKey, slug, isBn, t }) {
+function CategoryBlock({ catKey, slug, isBn, t, catName }) {
   const [articles, setArticles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [ref, inView] = useInView(0.06);
@@ -45,14 +36,14 @@ function CategoryBlock({ catKey, slug, isBn, t }) {
 
   const featured = articles[0];
   const rest = articles.slice(1);
-  const catTitle = isBn && articles[0]?.category_name_bn ? articles[0].category_name_bn : (articles[0]?.category_name || t(`sections.${catKey}`));
+  const catTitle = catName ? (isBn && catName.bn ? catName.bn : catName.en) : (isBn && articles[0]?.category_name_bn ? articles[0].category_name_bn : (articles[0]?.category_name || catKey));
 
   return (
     <div ref={ref} className={`reveal ${inView ? 'in-view' : ''} bg-white dark:bg-surface-dark rounded-2xl overflow-hidden shadow-sm border border-gray-100 dark:border-gray-800`}>
       {/* Category header */}
       <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
         <h3 className={`section-title font-bold text-gray-900 dark:text-white ${isBn ? 'font-bangla text-sm' : 'text-sm font-editorial'}`}>
-          {t(`sections.${catKey}`)}
+          {catName ? (isBn && catName.bn ? catName.bn : catName.en) : t(`sections.${catKey}`)}
         </h3>
         <Link
           to={`/category/${slug}`}
@@ -101,12 +92,22 @@ function CategoryBlock({ catKey, slug, isBn, t }) {
 export default function CategorySections() {
   const { lang, t } = useLanguage();
   const isBn = lang === 'bn';
+  const [cats, setCats] = useState([]);
+
+  useEffect(() => {
+    fetchCategories().then(data => {
+      const list = Array.isArray(data) ? data : [];
+      setCats(list.slice(0, 6));
+    }).catch(() => {});
+  }, []);
+
+  if (cats.length === 0) return null;
 
   return (
     <section className="container-news py-8">
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {CATEGORIES.map(({ key, slug }) => (
-          <CategoryBlock key={key} catKey={key} slug={slug} isBn={isBn} t={t} />
+        {cats.map((cat) => (
+          <CategoryBlock key={cat.id} catKey={cat.slug} slug={cat.slug} isBn={isBn} t={t} catName={{ en: cat.name_en, bn: cat.name_bn }} />
         ))}
       </div>
     </section>
