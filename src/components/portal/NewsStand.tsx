@@ -210,9 +210,6 @@ function CategoryTabs({
     <div className="flex items-center overflow-x-auto border-b border-border mb-5"
       style={{ scrollbarWidth: "none" }}
     >
-      <button type="button" onClick={() => onSelect("")} className={tabCls(active === "")}>
-        {bn ? "সর্বশেষ" : "Latest"}
-      </button>
       {categories.map(cat => (
         <button
           key={cat.id}

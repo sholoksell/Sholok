@@ -1,0 +1,57 @@
+import HomeHeader from "@/components/portal/HomeHeader";
+import HomeHero from "@/components/portal/HomeHero";
+import Footer from "@/components/portal/Footer";
+import { FeaturedNews, ShoppingPanel, DiscoveryPanel } from "@/components/portal/PortalContent";
+import { LoginWidget, CalendarWidget, WeatherWidget, FinanceWidget } from "@/components/portal/PortalWidgets";
+import { useLanguage } from "@/contexts/LanguageContext";
+
+const Index = () => {
+  const { language } = useLanguage();
+  const isBn = language === "BN";
+  const now = new Date();
+  const dateStr = now.toLocaleDateString(isBn ? "bn-BD" : "en-US", { weekday:"long", year:"numeric", month:"long", day:"numeric" });
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col overflow-x-hidden">
+      <HomeHeader />
+
+      <main className="flex-1 w-full">
+        {/* ── Restored hero search section + service grid ── */}
+        <HomeHero />
+
+        {/* Dayline bar */}
+        <div className="border-b border-border bg-secondary/20">
+          <div className="portal-container dayline-portal">
+            <span style={{fontSize:12,color:"hsl(var(--muted-foreground))"}}>📅 {dateStr}</span>
+            <span style={{fontSize:12,color:"hsl(var(--muted-foreground))"}}>📍 {isBn ? "ঢাকা, বাংলাদেশ" : "Dhaka, Bangladesh"}</span>
+          </div>
+        </div>
+
+        {/* Portal columns */}
+        <div className="portal-container" style={{paddingTop:20}}>
+          <div className="portal-columns">
+
+            {/* Content column */}
+            <div className="content-col">
+              <FeaturedNews />
+              <ShoppingPanel />
+              <DiscoveryPanel />
+            </div>
+
+            {/* Sidebar column */}
+            <div className="sidebar-col">
+              <LoginWidget />
+              <WeatherWidget />
+              <FinanceWidget />
+              <CalendarWidget />
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+};
+
+export default Index;

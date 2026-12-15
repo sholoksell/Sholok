@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Provider } from "react-redux";
 import { store } from "@/store/store";
 import { LanguageProvider } from "@/contexts/LanguageContext";
@@ -38,15 +38,25 @@ const NewsRedirect = () => {
   return null;
 };
 
-// Smart Store redirect component
+// Smart Store redirect component - redirects to the actual SmartStore at shopping.sholok.com
 const SmartStoreRedirect = () => {
-  window.location.replace('/smart-store/');
+  useEffect(() => {
+    window.location.replace('https://shopping.sholok.com');
+  }, []);
   return null;
 };
 
 // VideoPlatform redirect component - redirects to Video Platform sub-app at /VideoPlatform/
 const TVRedirect = () => {
-  window.location.replace('/VideoPlatform/');
+  useEffect(() => {
+    // If the user pressed Back from within the VideoPlatform sub-app, go home instead of looping
+    const ref = document.referrer;
+    if (ref && ref.includes('/VideoPlatform')) {
+      window.location.replace('/home');
+    } else {
+      window.location.replace('/VideoPlatform/');
+    }
+  }, []);
   return null;
 };
 
@@ -175,8 +185,8 @@ const App = () => (
                 <Route path="/mail/*" element={<MailRedirect />} />
                 <Route path="/cafe" element={<Cafe />} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-                <Route path="/smartstore" element={<SmartStore />} />
-                <Route path="/smartstore/*" element={<SmartStore />} />
+                <Route path="/smartstore" element={<SmartStoreRedirect />} />
+                <Route path="/smartstore/*" element={<SmartStoreRedirect />} />
                 <Route path="/pay" element={<ProtectedRoute><Pay /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
 

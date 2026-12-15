@@ -1,0 +1,1047 @@
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Plus, Search, Pencil, Trash2, ToggleLeft, ToggleRight,
+  ChevronLeft, ChevronRight, CheckCircle2, X, Filter, RotateCcw,
+  Zap, ArrowLeft, Check,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import api from '@/lib/axios';
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'https://shopping.admin.sholok.com/admin-api';
+
+function imgUrl(thumb: string | null | undefined): string | null {
+  if (!thumb) return null;
+  if (/^(https?:|data:|blob:)/i.test(thumb)) return thumb;
+  const clean = thumb.startsWith('/') ? thumb : `/${thumb}`;
+  return `${API_BASE}${clean}`;
+}
+
+interface FlashSale {
+  id: number; title: string; description: string;
+  discountType: 'percentage' | 'fixed'; discountValue: number;
+  startDate: string; endDate: string; minPurchaseAmount: number;
+  badge: string; isActive: boolean; status: string; productCount: number;
+  createdAt: string;
+}
+
+interface ApiProduct {
+  id: number; name: string; sku: string;
+  regularPrice: number; salePrice: number | null;
+  stock: number; lowStockThreshold: number;
+  thumbnail: string | null; status: string;
+  brandName: string; categoryId: number | null;
+  categoryName: string; mainCategoryName: string; subCategoryName: string;
+}
+
+interface Category { id: number; name: string; parent_id: number | null; level: number; }
+interface Brand { id: number; name: string; }
+interface Meta { categories: Category[]; brands: Brand[]; mainCategoryCount: number; }
+
+interface ProdFilters {
+  name: string; sku: string;
+  mainCategoryId: string; subcategoryId: string; thirdCategoryId: string; fourthCategoryId: string;
+  brandId: string; status: string; priceMin: string; priceMax: string; stockAvailability: string;
+}
+
+const EMPTY_PROD_FILTERS: ProdFilters = {
+  name: '', sku: '', mainCategoryId: '', subcategoryId: '', thirdCategoryId: '', fourthCategoryId: '',
+  brandId: '', status: '', priceMin: '', priceMax: '', stockAvailability: '',
+};
+
+interface ProductConfig {
+  productId: number;
+  flashSalePrice: string;
+  flashSaleQuantity: string;
+  perCustomerLimit: string;
+}
+
+interface FormState {
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  productIds: number[];
+  productConfigs: ProductConfig[];
+}
+
+const EMPTY_FORM: FormState = {
+  title: '', date: '', startTime: '', endTime: '',
+  productIds: [], productConfigs: [],
+};
+
+function fmt(n: number) { return '৳' + n.toLocaleString('en-BD', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
+
+function saleBadge(sale: FlashSale) {
+  const colorMap: Record<string, string> = {
+    active: 'bg-green-500', scheduled: 'bg-blue-500', expired: 'bg-gray-400', inactive: 'bg-orange-400',
+  };
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs text-white font-semibold px-2 py-0.5 rounded-full ${colorMap[sale.status] ?? 'bg-gray-400'}`}>
+      {sale.status.charAt(0).toUpperCase() + sale.status.slice(1)}
+    </span>
+  );
+}
+
+type ActiveView = 'list' | 'configure' | 'review' | 'success';
+
+// ── Step Progress Bar ──────────────────────────────────────────────
+function StepProgress({ step }: { step: 1 | 2 | 3 }) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-4 mb-6 flex items-center">
+      {/* Step 1 — always done when in configure/review */}
+      <div className="flex items-center gap-2 shrink-0">
+        <div className="w-7 h-7 rounded-full bg-green-500 flex items-center justify-center">
+          <Check className="h-3.5 w-3.5 text-white stroke-[3]" />
+        </div>
+        <span className="text-sm text-gray-500 font-medium">Select Products</span>
+      </div>
+      {/* Line 1→2 */}
+      <div className={`flex-1 h-0.5 mx-4 max-w-28 ${step >= 2 ? 'bg-amber-400' : 'bg-gray-200'}`} />
+      {/* Step 2 — Configure */}
+      <div className="flex items-center gap-2 shrink-0">
+        <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${step === 2 ? 'bg-gray-900 text-white' : step > 2 ? 'bg-green-500' : 'bg-gray-200 text-gray-500'}`}>
+          {step > 2 ? <Check className="h-3.5 w-3.5 text-white stroke-[3]" /> : '02'}
+        </div>
+        <span className={`text-sm font-semibold ${step === 2 ? 'text-gray-900' : 'text-gray-500'}`}>Configure Flash Sale</span>
+      </div>
+      {/* Line 2→3 */}
+      <div className={`flex-1 h-0.5 mx-4 max-w-28 ${step >= 3 ? 'bg-amber-400' : 'bg-gray-200'}`} />
+      {/* Step 3 — Review */}
+      <div className="flex items-center gap-2 shrink-0">
+        <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${step === 3 ? 'bg-gray-900 text-white' : 'bg-gray-200 text-gray-500'}`}>
+          03
+        </div>
+        <span className={`text-sm ${step === 3 ? 'font-semibold text-gray-900' : 'text-gray-500'}`}>Review &amp; Publish</span>
+      </div>
+    </div>
+  );
+}
+
+export default function FlashSales() {
+  const [sales, setSales] = useState<FlashSale[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [activeView, setActiveView] = useState<ActiveView>('list');
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  // Map to store ApiProduct data for selected products (for configure step display)
+  const [selectedProductsMap, setSelectedProductsMap] = useState<Record<number, ApiProduct>>({});
+
+  const [meta, setMeta] = useState<Meta>({ categories: [], brands: [], mainCategoryCount: 0 });
+  const [filters, setFilters] = useState<ProdFilters>(EMPTY_PROD_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState<ProdFilters>(EMPTY_PROD_FILTERS);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [products, setProducts] = useState<ApiProduct[]>([]);
+  const [prodLoading, setProdLoading] = useState(false);
+  const [prodTotal, setProdTotal] = useState(0);
+  const [prodPage, setProdPage] = useState(1);
+  const [configErrors, setConfigErrors] = useState<Record<string, string>>({});
+
+  const [deleteTarget, setDeleteTarget] = useState<FlashSale | null>(null);
+
+  const PROD_LIMIT = 24;
+  const LIMIT = 20;
+  const totalPages = Math.ceil(total / LIMIT);
+
+  const fetchSales = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get('/flash-sales', {
+        params: { search, status: statusFilter, page, limit: LIMIT },
+      });
+      setSales(data.items ?? []);
+      setTotal(data.total ?? 0);
+    } catch { /* ignore */ }
+    finally { setLoading(false); }
+  }, [search, statusFilter, page]);
+
+  useEffect(() => { fetchSales(); }, [fetchSales]);
+
+  const fetchProducts = useCallback(async (f: ProdFilters, pg: number) => {
+    setProdLoading(true);
+    try {
+      const { data } = await api.get('/flash-sales/products', {
+        params: { ...f, page: pg, limit: PROD_LIMIT },
+      });
+      setProducts(data.items ?? []);
+      setProdTotal(data.total ?? 0);
+    } catch { /* ignore */ }
+    finally { setProdLoading(false); }
+  }, []);
+
+  const fetchMeta = useCallback(async () => {
+    try {
+      const { data } = await api.get('/flash-sales/meta');
+      setMeta(data);
+    } catch { /* ignore */ }
+  }, []);
+
+  const mainCategories = meta.categories.filter(c => c.level === 1);
+  const subCategories  = filters.mainCategoryId ? meta.categories.filter(c => c.parent_id === Number(filters.mainCategoryId)) : [];
+  const thirdCategories = filters.subcategoryId ? meta.categories.filter(c => c.parent_id === Number(filters.subcategoryId)) : [];
+  const fourthCategories = filters.thirdCategoryId ? meta.categories.filter(c => c.parent_id === Number(filters.thirdCategoryId)) : [];
+
+  const openCreate = async () => {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setSelectedProductsMap({});
+    setFilters(EMPTY_PROD_FILTERS);
+    setAppliedFilters(EMPTY_PROD_FILTERS);
+    setProducts([]);
+    setProdPage(1);
+    setDialogOpen(true);
+    await fetchMeta();
+    await fetchProducts(EMPTY_PROD_FILTERS, 1);
+  };
+
+  const openEdit = async (sale: FlashSale) => {
+    setEditingId(sale.id);
+    try {
+      const { data } = await api.get(`/flash-sales/${sale.id}`);
+      // Parse start_date and end_date to split date/time
+      const sd = data.startDate ? new Date(data.startDate) : null;
+      const ed = data.endDate ? new Date(data.endDate) : null;
+      const toDate = (d: Date | null) => d ? d.toISOString().slice(0, 10) : '';
+      const toTime = (d: Date | null) => d ? d.toTimeString().slice(0, 5) : '';
+
+      const existingProducts = data.products ?? [];
+      const pIds = existingProducts.map((p: { id: number }) => p.id);
+      const pConfigs: ProductConfig[] = existingProducts.map((p: {
+        id: number; flashSalePrice: number; flashSaleQuantity: number; perCustomerLimit: number;
+      }) => ({
+        productId: p.id,
+        flashSalePrice: String(p.flashSalePrice || ''),
+        flashSaleQuantity: String(p.flashSaleQuantity || ''),
+        perCustomerLimit: String(p.perCustomerLimit || 1),
+      }));
+
+      setForm({
+        title: data.title, date: toDate(sd), startTime: toTime(sd), endTime: toTime(ed),
+        productIds: pIds, productConfigs: pConfigs,
+      });
+      setFilters(EMPTY_PROD_FILTERS);
+      setAppliedFilters(EMPTY_PROD_FILTERS);
+      setProducts([]);
+      setProdPage(1);
+      setDialogOpen(true);
+      await fetchMeta();
+      await fetchProducts(EMPTY_PROD_FILTERS, 1);
+    } catch { /* ignore */ }
+  };
+
+  const goToConfigure = () => {
+    // Build productConfigs from selected product IDs using selectedProductsMap
+    const pConfigs: ProductConfig[] = form.productIds.map(id => {
+      const existing = form.productConfigs.find(c => c.productId === id);
+      if (existing) return existing;
+      const p = selectedProductsMap[id];
+      const price = p ? Math.round(Number(p.salePrice ?? p.regularPrice) * 0.8) : 0;
+      return {
+        productId: id,
+        flashSalePrice: p ? String(price) : '',
+        flashSaleQuantity: p ? String(Math.min(10, p.stock)) : '10',
+        perCustomerLimit: '2',
+      };
+    });
+    setForm(f => ({ ...f, productConfigs: pConfigs }));
+    setConfigErrors({});
+    setDialogOpen(false);
+    setActiveView('configure');
+  };
+
+  const validateConfigure = () => {
+    const errs: Record<string, string> = {};
+    if (!form.title.trim()) errs.title = 'Campaign name is required';
+    if (!form.date) errs.date = 'Date is required';
+    if (!form.startTime) errs.startTime = 'Start time is required';
+    if (!form.endTime) errs.endTime = 'End time is required';
+    if (form.startTime && form.endTime && form.startTime >= form.endTime)
+      errs.endTime = 'End time must be after start time';
+    form.productConfigs.forEach((cfg, i) => {
+      if (!cfg.flashSalePrice || Number(cfg.flashSalePrice) <= 0)
+        errs[`price_${i}`] = 'Enter a valid flash sale price';
+      if (!cfg.flashSaleQuantity || Number(cfg.flashSaleQuantity) <= 0)
+        errs[`qty_${i}`] = 'Enter a valid quantity';
+      if (!cfg.perCustomerLimit || Number(cfg.perCustomerLimit) <= 0)
+        errs[`limit_${i}`] = 'Enter a valid limit';
+    });
+    setConfigErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const save = async () => {
+    if (!form.date || !form.startTime || !form.endTime) return;
+    const startDate = `${form.date}T${form.startTime}:00`;
+    const endDate = `${form.date}T${form.endTime}:00`;
+    const payload = {
+      title: form.title.trim(),
+      description: '',
+      discountType: 'fixed',
+      discountValue: 0,
+      startDate, endDate,
+      minPurchaseAmount: 0,
+      badge: '',
+      isActive: true,
+      products: form.productConfigs.map(c => ({
+        productId: c.productId,
+        flashSalePrice: Number(c.flashSalePrice),
+        flashSaleQuantity: Number(c.flashSaleQuantity),
+        perCustomerLimit: Number(c.perCustomerLimit),
+      })),
+    };
+    try {
+      if (editingId) {
+        await api.put(`/flash-sales/${editingId}`, payload);
+      } else {
+        await api.post('/flash-sales', payload);
+      }
+      setActiveView('success');
+      fetchSales();
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Error saving flash sale';
+      alert(msg);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await api.delete(`/flash-sales/${deleteTarget.id}`);
+      setDeleteTarget(null);
+      fetchSales();
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Cannot delete';
+      alert(msg);
+      setDeleteTarget(null);
+    }
+  };
+
+  const toggleStatus = async (sale: FlashSale) => {
+    try {
+      await api.patch(`/flash-sales/${sale.id}/status`, { isActive: !sale.isActive });
+      fetchSales();
+    } catch { /* ignore */ }
+  };
+
+  const toggleProduct = (id: number, productData?: ApiProduct) => {
+    setForm(f => ({
+      ...f,
+      productIds: f.productIds.includes(id) ? f.productIds.filter(x => x !== id) : [...f.productIds, id],
+    }));
+    if (productData && !form.productIds.includes(id)) {
+      setSelectedProductsMap(m => ({ ...m, [id]: productData }));
+    }
+  };
+
+  const applyFilters = () => {
+    setAppliedFilters({ ...filters });
+    setProdPage(1);
+    fetchProducts(filters, 1);
+  };
+
+  const resetFilters = () => {
+    setFilters(EMPTY_PROD_FILTERS);
+    setAppliedFilters(EMPTY_PROD_FILTERS);
+    setProdPage(1);
+    fetchProducts(EMPTY_PROD_FILTERS, 1);
+  };
+
+  const setF = (key: keyof ProdFilters, val: string) => {
+    setFilters(f => {
+      const next = { ...f, [key]: val };
+      if (key === 'mainCategoryId') { next.subcategoryId = ''; next.thirdCategoryId = ''; next.fourthCategoryId = ''; }
+      if (key === 'subcategoryId') { next.thirdCategoryId = ''; next.fourthCategoryId = ''; }
+      if (key === 'thirdCategoryId') { next.fourthCategoryId = ''; }
+      return next;
+    });
+  };
+
+  const updateConfig = (idx: number, key: keyof ProductConfig, val: string) => {
+    setForm(f => {
+      const updated = [...f.productConfigs];
+      updated[idx] = { ...updated[idx], [key]: val };
+      return { ...f, productConfigs: updated };
+    });
+  };
+
+  const prodTotalPages = Math.ceil(prodTotal / PROD_LIMIT);
+
+  // ── Product Selection Dialog Content ─────────────────────────────
+  const renderProductSelection = () => (
+    <div className="flex flex-col h-full min-h-0 overflow-hidden">
+      <div className="flex items-center justify-between mb-3 shrink-0">
+        <div>
+          <h2 className="text-lg font-bold text-foreground">Product Selection</h2>
+          <p className="text-xs text-muted-foreground">Flash Sales · Select products to include in this sale</p>
+        </div>
+        <div className="text-xs text-muted-foreground">
+          {prodTotal} products found{meta.mainCategoryCount > 0 ? ` · ${meta.mainCategoryCount} main categories · Official hierarchy` : ''}
+        </div>
+      </div>
+
+      <div className="bg-muted/40 border border-border rounded-lg p-3 mb-3 shrink-0">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-muted-foreground" />
+            <span className="font-semibold text-sm">Product Filters</span>
+          </div>
+          <button onClick={() => setShowMoreFilters(v => !v)} className="text-xs text-primary underline hover:no-underline">
+            {showMoreFilters ? 'Fewer filters' : 'More filters'}
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 mb-2">
+          <div>
+            <Label className="text-xs mb-1 block text-muted-foreground">Product Name</Label>
+            <Input placeholder="Search product name..." value={filters.name} onChange={e => setF('name', e.target.value)} onKeyDown={e => e.key === 'Enter' && applyFilters()} className="h-8 text-xs" />
+          </div>
+          <div>
+            <Label className="text-xs mb-1 block text-muted-foreground">Product ID / SKU</Label>
+            <Input placeholder="Product ID or SKU..." value={filters.sku} onChange={e => setF('sku', e.target.value)} onKeyDown={e => e.key === 'Enter' && applyFilters()} className="h-8 text-xs" />
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-2 mb-2">
+          <div>
+            <Label className="text-xs mb-1 block text-muted-foreground">Main Category</Label>
+            <Select value={filters.mainCategoryId || '__all__'} onValueChange={v => setF('mainCategoryId', v === '__all__' ? '' : v)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="All main category" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All main category</SelectItem>
+                {mainCategories.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs mb-1 block text-muted-foreground">Subcategory</Label>
+            <Select value={filters.subcategoryId || '__all__'} onValueChange={v => setF('subcategoryId', v === '__all__' ? '' : v)} disabled={!filters.mainCategoryId}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="All subcategory" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All subcategory</SelectItem>
+                {subCategories.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs mb-1 block text-muted-foreground">3rd Level</Label>
+            <Select value={filters.thirdCategoryId || '__all__'} onValueChange={v => setF('thirdCategoryId', v === '__all__' ? '' : v)} disabled={!filters.subcategoryId}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="All 3rd level" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All 3rd level category</SelectItem>
+                {thirdCategories.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs mb-1 block text-muted-foreground">4th Level</Label>
+            <Select value={filters.fourthCategoryId || '__all__'} onValueChange={v => setF('fourthCategoryId', v === '__all__' ? '' : v)} disabled={!filters.thirdCategoryId}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="All 4th level" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All 4th level category</SelectItem>
+                {fourthCategories.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        {showMoreFilters && (
+          <div className="grid grid-cols-4 gap-2 mb-2">
+            <div>
+              <Label className="text-xs mb-1 block text-muted-foreground">Brand</Label>
+              <Select value={filters.brandId || '__all__'} onValueChange={v => setF('brandId', v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="All brand" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All brand</SelectItem>
+                  {meta.brands.map(b => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block text-muted-foreground">Status</Label>
+              <Select value={filters.status || '__all__'} onValueChange={v => setF('status', v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="All status" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All product status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="published">Published</SelectItem>
+                  <SelectItem value="draft">Draft</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block text-muted-foreground">Price Range (৳)</Label>
+              <div className="flex gap-1 items-center">
+                <Input placeholder="Min" value={filters.priceMin} onChange={e => setF('priceMin', e.target.value)} className="h-8 text-xs" type="number" />
+                <span className="text-muted-foreground text-xs">-</span>
+                <Input placeholder="Max" value={filters.priceMax} onChange={e => setF('priceMax', e.target.value)} className="h-8 text-xs" type="number" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block text-muted-foreground">Stock</Label>
+              <Select value={filters.stockAvailability || '__all__'} onValueChange={v => setF('stockAvailability', v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="All stock" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All stock</SelectItem>
+                  <SelectItem value="in_stock">In Stock</SelectItem>
+                  <SelectItem value="low_stock">Low Stock</SelectItem>
+                  <SelectItem value="out_of_stock">Out of Stock</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        )}
+        <div className="flex gap-2">
+          <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white h-8 px-4 text-xs" onClick={applyFilters}>
+            <Search className="w-3 h-3 mr-1" /> Search
+          </Button>
+          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={resetFilters}>
+            <RotateCcw className="w-3 h-3 mr-1" /> Reset
+          </Button>
+          {form.productIds.length > 0 && (
+            <Button size="sm" variant="ghost" className="h-8 text-xs text-red-500 ml-auto" onClick={() => setForm(f => ({ ...f, productIds: [] }))}>
+              <X className="w-3 h-3 mr-1" /> Clear all ({form.productIds.length})
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto min-h-0">
+        {prodLoading ? (
+          <div className="flex items-center justify-center h-32 text-muted-foreground">Loading products...</div>
+        ) : products.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-32 gap-2 text-muted-foreground">
+            <Search className="w-8 h-8 opacity-30" />
+            <p className="text-sm">No products found</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            {products.map(p => {
+              const selected = form.productIds.includes(p.id);
+              const thumb = imgUrl(p.thumbnail);
+              const stock = p.stock;
+              const stockBadge = stock <= 0 ? 'bg-red-100 text-red-600' : stock <= p.lowStockThreshold ? 'bg-orange-100 text-orange-600' : 'bg-green-100 text-green-700';
+              const stockText = stock <= 0 ? 'Out of stock' : stock <= p.lowStockThreshold ? `Low · ${stock}` : `In stock · ${stock}`;
+              return (
+                <div key={p.id} className={`border rounded-lg p-3 text-sm transition-all cursor-pointer select-none ${selected ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20' : 'hover:border-muted-foreground/40 border-border'}`}
+                  onClick={() => toggleProduct(p.id, p)}>
+                  <div className="flex items-start gap-2.5">
+                    <div className={`mt-0.5 w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${selected ? 'bg-purple-600 border-purple-600' : 'border-muted-foreground/40'}`}>
+                      {selected && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
+                    </div>
+                    {thumb ? (
+                      <img src={thumb} alt={p.name} className="w-10 h-10 object-cover rounded border shrink-0"
+                        onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                    ) : (
+                      <div className="w-10 h-10 bg-muted rounded border flex items-center justify-center shrink-0 text-muted-foreground text-xs font-bold">?</div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium truncate text-sm">{p.name}</div>
+                      <div className="text-xs text-muted-foreground">#{p.id} · {p.sku}</div>
+                      <div className="text-xs text-muted-foreground truncate">{p.mainCategoryName}{p.subCategoryName ? ' › ' + p.subCategoryName : ''}</div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="font-semibold text-sm">{fmt(p.regularPrice)}</span>
+                        {p.salePrice && <span className="text-primary font-semibold text-sm">{fmt(p.salePrice)}</span>}
+                        <span className={`text-xs px-1.5 py-0.5 rounded-full ${stockBadge}`}>{stockText}</span>
+                        {selected && <span className="text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full font-medium">✓ Selected</span>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0 flex items-center justify-between pt-3 mt-3 border-t border-border">
+        <div className="text-sm text-muted-foreground">
+          {form.productIds.length > 0 ? (
+            <span className="text-purple-600 font-medium">{form.productIds.length} product{form.productIds.length !== 1 ? 's' : ''} selected</span>
+          ) : 'No products selected'}
+          {prodTotalPages > 1 && (
+            <span className="ml-3 text-xs">Page {prodPage}/{prodTotalPages}</span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {prodTotalPages > 1 && (
+            <>
+              <Button size="sm" variant="outline" className="h-8 w-8 p-0" disabled={prodPage === 1}
+                onClick={() => { setProdPage(p => p - 1); fetchProducts(appliedFilters, prodPage - 1); }}>
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Button size="sm" variant="outline" className="h-8 w-8 p-0" disabled={prodPage === prodTotalPages}
+                onClick={() => { setProdPage(p => p + 1); fetchProducts(appliedFilters, prodPage + 1); }}>
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </>
+          )}
+          <Button className="bg-purple-600 hover:bg-purple-700 text-white px-5 h-9"
+            disabled={form.productIds.length === 0}
+            onClick={goToConfigure}>
+            Done ✓
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // ── Configure Step (full page) ─────────────────────────────────
+  const renderConfigure = () => {
+    return (
+      <div className="min-h-screen bg-gray-50/80 pb-16">
+        <div className="max-w-4xl mx-auto px-6 pt-8">
+          {/* Breadcrumb */}
+          <button onClick={() => { setActiveView('list'); }} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 mb-6 transition-colors">
+            <ArrowLeft className="w-4 h-4" /> Flash Sales
+          </button>
+
+          {/* Title */}
+          <div className="mb-6">
+            <h1 className="text-3xl font-bold flex items-center gap-2">
+              <Zap className="w-7 h-7 fill-amber-400 text-amber-400" /> Create Flash Sale
+            </h1>
+            <p className="text-gray-500 mt-1">Pick products, set flash pricing and allocation, then review and publish.</p>
+          </div>
+
+          <StepProgress step={2} />
+
+          {/* Campaign Schedule */}
+          <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-5">
+            <h2 className="text-base font-semibold mb-4">Campaign schedule</h2>
+            <div className="grid grid-cols-4 gap-4">
+              <div>
+                <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Campaign Name</Label>
+                <Input
+                  placeholder="e.g. Summer Mega Flash Sale"
+                  value={form.title}
+                  onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+                  className={configErrors.title ? 'border-red-400' : ''}
+                />
+                {configErrors.title && <p className="text-xs text-red-500 mt-1">{configErrors.title}</p>}
+              </div>
+              <div>
+                <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Date</Label>
+                <Input
+                  type="date"
+                  value={form.date}
+                  onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
+                  className={configErrors.date ? 'border-red-400' : ''}
+                />
+                {configErrors.date && <p className="text-xs text-red-500 mt-1">{configErrors.date}</p>}
+              </div>
+              <div>
+                <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Starts</Label>
+                <Input
+                  type="time"
+                  value={form.startTime}
+                  onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
+                  className={configErrors.startTime ? 'border-red-400' : ''}
+                />
+                {configErrors.startTime && <p className="text-xs text-red-500 mt-1">{configErrors.startTime}</p>}
+              </div>
+              <div>
+                <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Ends</Label>
+                <Input
+                  type="time"
+                  value={form.endTime}
+                  onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))}
+                  className={configErrors.endTime ? 'border-red-400' : ''}
+                />
+                {configErrors.endTime && <p className="text-xs text-red-500 mt-1">{configErrors.endTime}</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Per-product pricing cards */}
+          {form.productConfigs.map((cfg, idx) => {
+            const p = selectedProductsMap[cfg.productId];
+            const originalPrice = p ? Number(p.regularPrice) : 0;
+            const flashPrice = Number(cfg.flashSalePrice) || 0;
+            const discount = originalPrice > 0 && flashPrice > 0 && flashPrice < originalPrice
+              ? Math.round(((originalPrice - flashPrice) / originalPrice) * 100)
+              : 0;
+            const totalStock = p ? Number(p.stock) : 0;
+            const flashQty = Number(cfg.flashSaleQuantity) || 0;
+            const normalStock = Math.max(0, totalStock - flashQty);
+            const flashPct = totalStock > 0 ? Math.min(100, Math.round((flashQty / totalStock) * 100)) : 0;
+            const thumb = p ? imgUrl(p.thumbnail) : null;
+            return (
+              <div key={cfg.productId} className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-5">
+                {/* Product header */}
+                <div className="flex items-center gap-3 mb-5">
+                  {thumb ? (
+                    <img src={thumb} alt={p?.name} className="w-10 h-10 object-cover rounded-lg border"
+                      onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                  ) : (
+                    <div className="w-10 h-10 bg-gray-100 rounded-lg border flex items-center justify-center text-gray-400">
+                      <Zap className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div>
+                    <div className="font-semibold text-gray-900">{p?.name ?? `Product #${cfg.productId}`}</div>
+                    <div className="text-sm text-gray-500">{p?.sku ?? ''}</div>
+                  </div>
+                </div>
+
+                {/* 5 columns */}
+                <div className="grid grid-cols-5 gap-4 mb-5">
+                  <div>
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Original Price</Label>
+                    <Input value={p ? fmt(originalPrice) : ''} disabled className="bg-gray-50 text-gray-500 cursor-not-allowed" />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Flash Sale Price</Label>
+                    <Input
+                      type="number" min="0" placeholder="Enter price"
+                      value={cfg.flashSalePrice}
+                      onChange={e => updateConfig(idx, 'flashSalePrice', e.target.value)}
+                      className={configErrors[`price_${idx}`] ? 'border-red-400' : ''}
+                    />
+                    {configErrors[`price_${idx}`] && <p className="text-xs text-red-500 mt-1">{configErrors[`price_${idx}`]}</p>}
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Product Stock</Label>
+                    <Input value={p ? String(p.stock) : ''} disabled className="bg-gray-50 text-gray-500 cursor-not-allowed" />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Flash Sale Quantity</Label>
+                    <Input
+                      type="number" min="1" placeholder="e.g. 100"
+                      value={cfg.flashSaleQuantity}
+                      onChange={e => updateConfig(idx, 'flashSaleQuantity', e.target.value)}
+                      className={configErrors[`qty_${idx}`] ? 'border-red-400' : ''}
+                    />
+                    {configErrors[`qty_${idx}`] && <p className="text-xs text-red-500 mt-1">{configErrors[`qty_${idx}`]}</p>}
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Per Customer Limit</Label>
+                    <Input
+                      type="number" min="1" placeholder="e.g. 2"
+                      value={cfg.perCustomerLimit}
+                      onChange={e => updateConfig(idx, 'perCustomerLimit', e.target.value)}
+                      className={configErrors[`limit_${idx}`] ? 'border-red-400' : ''}
+                    />
+                    {configErrors[`limit_${idx}`] && <p className="text-xs text-red-500 mt-1">{configErrors[`limit_${idx}`]}</p>}
+                  </div>
+                </div>
+
+                {/* Price snapshot + Stock allocation */}
+                <div className="grid grid-cols-2 gap-6">
+                  {/* Price snapshot */}
+                  <div>
+                    <div className="text-sm font-semibold text-gray-700 mb-2">Price snapshot</div>
+                    <div className="flex items-baseline gap-3 mb-1">
+                      <span className="text-sm text-gray-400 line-through">Original price</span>
+                      <span className="text-base text-gray-400 line-through">{p ? fmt(originalPrice) : '—'}</span>
+                    </div>
+                    <div className="flex items-center gap-3 mb-2">
+                      <span className="text-sm text-gray-500">Flash sale price</span>
+                      <span className="text-xl font-bold text-gray-900">{flashPrice > 0 ? fmt(flashPrice) : '—'}</span>
+                      {discount > 0 && (
+                        <span className="bg-green-100 text-green-700 text-xs font-semibold px-2 py-0.5 rounded-full">{discount}% OFF</span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-400">Original Price is captured when the Flash Sale is created.</p>
+                  </div>
+                  {/* Stock allocation */}
+                  <div>
+                    <div className="text-sm font-semibold text-gray-700 mb-2">Stock allocation</div>
+                    <div className="w-full h-2.5 bg-gray-200 rounded-full overflow-hidden mb-3">
+                      <div
+                        className="h-full bg-indigo-500 rounded-full transition-all"
+                        style={{ width: `${flashPct}%` }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-4 gap-2 text-xs">
+                      <div>
+                        <div className="text-gray-500 mb-0.5">Product stock</div>
+                        <div className="font-semibold text-gray-900">{totalStock}</div>
+                      </div>
+                      <div>
+                        <div className="text-gray-500 mb-0.5">Flash allocation</div>
+                        <div className="font-semibold text-indigo-600">{flashQty}</div>
+                      </div>
+                      <div>
+                        <div className="text-gray-500 mb-0.5">Normal stock</div>
+                        <div className="font-semibold text-gray-900">{normalStock}</div>
+                      </div>
+                      <div>
+                        <div className="text-gray-500 mb-0.5">Per customer</div>
+                        <div className="font-semibold text-gray-900">{Number(cfg.perCustomerLimit) || 0}</div>
+                      </div>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-2">Flash Sale quantity is held separately from the product's normal selling stock.</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Bottom nav */}
+          <div className="flex items-center justify-between pt-2">
+            <button onClick={() => { setDialogOpen(true); setActiveView('list'); }} className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 transition-colors">
+              <ArrowLeft className="w-4 h-4" /> Back
+            </button>
+            <Button
+              className="bg-gray-900 hover:bg-gray-800 text-white px-6"
+              onClick={() => { if (validateConfigure()) setActiveView('review'); }}
+            >
+              Review campaign <ChevronRight className="w-4 h-4 ml-1" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ── Review Step (full page) ───────────────────────────────────
+  const renderReview = () => {
+    const startDatetime = form.date && form.startTime ? `${form.date}T${form.startTime}` : null;
+    const endDatetime   = form.date && form.endTime   ? `${form.date}T${form.endTime}` : null;
+    const scheduleFmt = startDatetime && endDatetime
+      ? `${form.date} · ${form.startTime} → ${form.endTime}`
+      : '—';
+    const totalQty = form.productConfigs.reduce((s, c) => s + (Number(c.flashSaleQuantity) || 0), 0);
+
+    return (
+      <div className="min-h-screen bg-gray-50/80 pb-16">
+        <div className="max-w-4xl mx-auto px-6 pt-8">
+          <button onClick={() => setActiveView('list')} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 mb-6 transition-colors">
+            <ArrowLeft className="w-4 h-4" /> Flash Sales
+          </button>
+          <div className="mb-6">
+            <h1 className="text-3xl font-bold flex items-center gap-2">
+              <Zap className="w-7 h-7 fill-amber-400 text-amber-400" /> Create Flash Sale
+            </h1>
+            <p className="text-gray-500 mt-1">Pick products, set flash pricing and allocation, then review and publish.</p>
+          </div>
+
+          <StepProgress step={3} />
+
+          {/* Summary chips */}
+          <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-5">
+            <div className="grid grid-cols-4 gap-4">
+              {[
+                { label: 'CAMPAIGN', value: form.title || '—' },
+                { label: 'SCHEDULE', value: scheduleFmt },
+                { label: 'PRODUCTS', value: String(form.productConfigs.length) },
+                { label: 'TOTAL FLASH QUANTITY', value: String(totalQty) },
+              ].map(chip => (
+                <div key={chip.label}>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">{chip.label}</div>
+                  <div className="font-semibold text-gray-900 text-sm truncate">{chip.value}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Products table */}
+          <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  <th className="text-left px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Product</th>
+                  <th className="text-left px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Original Price</th>
+                  <th className="text-left px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Flash Price</th>
+                  <th className="text-left px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Quantity</th>
+                  <th className="text-left px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Customer Limit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {form.productConfigs.map(cfg => {
+                  const p = selectedProductsMap[cfg.productId];
+                  const thumb = p ? imgUrl(p.thumbnail) : null;
+                  return (
+                    <tr key={cfg.productId}>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          {thumb ? (
+                            <img src={thumb} alt={p?.name} className="w-8 h-8 object-cover rounded border shrink-0"
+                              onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                          ) : (
+                            <div className="w-8 h-8 bg-gray-100 rounded border flex items-center justify-center text-xs text-gray-400 shrink-0">⚡</div>
+                          )}
+                          <div>
+                            <div className="font-medium text-gray-900">{p?.name ?? `Product #${cfg.productId}`}</div>
+                            {p?.sku && <div className="text-xs text-gray-500">{p.sku}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-gray-400 line-through">{p ? fmt(Number(p.regularPrice)) : '—'}</td>
+                      <td className="px-6 py-4 font-semibold text-gray-900">{cfg.flashSalePrice ? fmt(Number(cfg.flashSalePrice)) : '—'}</td>
+                      <td className="px-6 py-4 text-gray-700">{cfg.flashSaleQuantity || '—'}</td>
+                      <td className="px-6 py-4 text-gray-700">{cfg.perCustomerLimit || '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Bottom nav */}
+          <div className="flex items-center justify-between">
+            <button onClick={() => setActiveView('configure')} className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 transition-colors">
+              <ArrowLeft className="w-4 h-4" /> Back
+            </button>
+            <Button className="bg-gray-900 hover:bg-gray-800 text-white px-6 font-semibold" onClick={save}>
+              <Zap className="w-4 h-4 mr-1.5 fill-amber-400 text-amber-400" /> {editingId ? 'Save Changes' : 'Create Flash Sale'}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ── Success ───────────────────────────────────────────────────
+  const renderSuccess = () => (
+    <div className="min-h-screen bg-gray-50/80 flex items-center justify-center">
+      <div className="bg-white rounded-xl border shadow-sm p-10 max-w-md w-full text-center">
+        <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
+          <CheckCircle2 className="w-9 h-9 text-green-600" />
+        </div>
+        <h3 className="text-xl font-bold mb-2">{editingId ? 'Flash Sale Updated!' : 'Flash Sale Created!'}</h3>
+        <p className="text-gray-500 mb-6">
+          {editingId ? 'Your flash sale has been updated successfully.' : 'Your new flash sale is ready. It will go live at the scheduled start time.'}
+        </p>
+        <Button className="bg-gray-900 hover:bg-gray-800 text-white" onClick={() => setActiveView('list')}>
+          Back to Flash Sales
+        </Button>
+      </div>
+    </div>
+  );
+
+  // ── List ──────────────────────────────────────────────────────
+  const renderList = () => (
+    <div className="p-6">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold">Flash Sales</h1>
+          <p className="text-muted-foreground text-sm mt-0.5">Create time-limited discount sales for your products</p>
+        </div>
+        <Button className="bg-purple-600 hover:bg-purple-700 text-white" onClick={openCreate}>
+          <Plus className="w-4 h-4 mr-2" /> New Flash Sale
+        </Button>
+      </div>
+      <div className="flex gap-3 mb-5">
+        <Input placeholder="Search flash sales..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} className="max-w-xs" />
+        <Select value={statusFilter || '__all__'} onValueChange={v => { setStatusFilter(v === '__all__' ? '' : v); setPage(1); }}>
+          <SelectTrigger className="w-40"><SelectValue placeholder="All Status" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All Status</SelectItem>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="scheduled">Scheduled</SelectItem>
+            <SelectItem value="expired">Expired</SelectItem>
+            <SelectItem value="inactive">Inactive</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {loading ? (
+        <div className="flex items-center justify-center h-40 text-muted-foreground">Loading...</div>
+      ) : sales.length === 0 ? (
+        <div className="flex flex-col items-center justify-center h-56 gap-3 text-muted-foreground">
+          <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
+            <Plus className="w-8 h-8 opacity-40" />
+          </div>
+          <p className="font-medium">No flash sales yet</p>
+          <p className="text-sm">Create your first flash sale to get started</p>
+          <Button variant="outline" onClick={openCreate}>Create Flash Sale</Button>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-border overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50">
+              <tr>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Title</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Products</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Period</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Status</th>
+                <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {sales.map(sale => (
+                <tr key={sale.id} className="hover:bg-muted/30 transition-colors">
+                  <td className="px-4 py-3">
+                    <div className="font-medium flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                      {sale.title}
+                    </div>
+                    {sale.badge && <Badge variant="outline" className="text-xs mt-0.5">{sale.badge}</Badge>}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{sale.productCount}</td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    <div className="text-xs">{new Date(sale.startDate).toLocaleDateString('en-BD')}</div>
+                    <div className="text-xs">→ {new Date(sale.endDate).toLocaleDateString('en-BD')}</div>
+                  </td>
+                  <td className="px-4 py-3">{saleBadge(sale)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <button title={sale.isActive ? 'Deactivate' : 'Activate'} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" onClick={() => toggleStatus(sale)}>
+                        {sale.isActive ? <ToggleRight className="w-4 h-4 text-green-600" /> : <ToggleLeft className="w-4 h-4" />}
+                      </button>
+                      <button title="Edit" className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" onClick={() => openEdit(sale)}>
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button title="Delete" className="p-1.5 rounded hover:bg-red-50 text-muted-foreground hover:text-red-600 transition-colors" onClick={() => setDeleteTarget(sale)}>
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2 mt-4">
+          <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(p => p - 1)}><ChevronLeft className="w-4 h-4" /></Button>
+          <span className="text-sm text-muted-foreground">Page {page} of {totalPages}</span>
+          <Button size="sm" variant="outline" disabled={page === totalPages} onClick={() => setPage(p => p + 1)}><ChevronRight className="w-4 h-4" /></Button>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {activeView === 'list' && renderList()}
+      {activeView === 'configure' && renderConfigure()}
+      {activeView === 'review' && renderReview()}
+      {activeView === 'success' && renderSuccess()}
+
+      {/* Product selection dialog — only used in list view */}
+      <Dialog open={dialogOpen} onOpenChange={open => { if (!open) setDialogOpen(false); }}>
+        <DialogContent className="max-w-5xl h-[88vh] flex flex-col p-0 gap-0">
+          <DialogHeader className="px-6 pt-5 pb-3 shrink-0 border-b border-border">
+            <DialogTitle>{editingId ? 'Edit Flash Sale' : 'New Flash Sale'} — Select Products</DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 overflow-hidden px-6 py-3 min-h-0 flex flex-col">
+            {renderProductSelection()}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Flash Sale?</AlertDialogTitle>
+            <AlertDialogDescription>This will permanently delete "{deleteTarget?.title}". Active sales cannot be deleted.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={confirmDelete}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
