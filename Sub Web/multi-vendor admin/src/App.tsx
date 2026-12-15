@@ -76,7 +76,7 @@ const App = () => {
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
+        <BrowserRouter basename="/smart-store">
           <AdminLayout>
             <Routes>
               {/* Dashboard */}
