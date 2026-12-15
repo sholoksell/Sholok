@@ -165,6 +165,10 @@ interface Shipment {
   packages?: string;
   deliveryCharge?: number;
   warehouse?: string;
+  rawDispatchDate?: string;
+  rawEta?: string;
+  trackingEvents?: { status: string; description?: string; location?: string; created_at: string }[];
+  notes?: string;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -191,6 +195,13 @@ export default function OrderDetails() {
   const [activeShipIdx, setActiveShipIdx] = useState(0);
   const [shipStatusVal, setShipStatusVal] = useState('');
   const [shipStatusSaving, setShipStatusSaving] = useState(false);
+
+  // View / Track / Edit Shipment modals
+  const [viewShipOpen, setViewShipOpen] = useState(false);
+  const [trackShipOpen, setTrackShipOpen] = useState(false);
+  const [editShipOpen, setEditShipOpen] = useState(false);
+  const [editShipSaving, setEditShipSaving] = useState(false);
+  const [editShipForm, setEditShipForm] = useState({ courierName: '', trackingNumber: '', dispatchDate: '', estimatedDeliveryDate: '', deliveryCharge: '', notes: '' });
 
   // Edit Delivery Address modal — cascading dropdowns
   const [editAddrOpen, setEditAddrOpen] = useState(false);
@@ -295,6 +306,10 @@ export default function OrderDetails() {
         packages: r.packages || r.packageCount ? `${r.packages || r.packageCount} Package${(r.packages || r.packageCount) === 1 ? '' : 's'}` : undefined,
         deliveryCharge: r.deliveryCharge || r.delivery_charge || 0,
         warehouse: r.warehouse || r.fulfillmentSource || r.vendorName || '',
+        rawDispatchDate: r.dispatchDate ? r.dispatchDate.toString().slice(0,10) : '',
+        rawEta: r.estimatedDeliveryDate ? r.estimatedDeliveryDate.toString().slice(0,10) : '',
+        trackingEvents: r.trackingEvents || [],
+        notes: r.notes || '',
       })));
     } catch {
       setShipments([]);
@@ -401,6 +416,29 @@ export default function OrderDetails() {
     } catch {
       toast.error('Failed to update payment status');
     } finally { setPayModalSaving(false); }
+  };
+
+  const handleEditShipment = async () => {
+    const ship = shipments[activeShipIdx];
+    if (!ship) return;
+    setEditShipSaving(true);
+    try {
+      await api.put(`/shipments/${ship.dbId}`, {
+        courier_name: editShipForm.courierName || null,
+        tracking_number: editShipForm.trackingNumber || null,
+        dispatch_date: editShipForm.dispatchDate || null,
+        estimated_delivery_date: editShipForm.estimatedDeliveryDate || null,
+        delivery_charge: editShipForm.deliveryCharge ? Number(editShipForm.deliveryCharge) : null,
+        notes: editShipForm.notes || null,
+      });
+      await loadShipments(order!._id, order!.items, order!.shippingAddress);
+      toast.success('Shipment updated');
+      setEditShipOpen(false);
+    } catch {
+      toast.error('Failed to update shipment');
+    } finally {
+      setEditShipSaving(false);
+    }
   };
 
   const handleCreateShipment = async () => {
@@ -928,7 +966,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                             <strong className="text-foreground">{ship.destination}</strong>
                           </span>
                           <div className="flex gap-2">
-                            <Button size="sm" variant="outline" className="text-xs h-7 px-3">View Details</Button>
+                            <Button size="sm" variant="outline" className="text-xs h-7 px-3" onClick={() => { setActiveShipIdx(idx); setViewShipOpen(true); }}>View Details</Button>
                             <Button size="sm" variant="outline" className="text-xs h-7 px-3" onClick={() => {
                               setActiveShipIdx(idx);
                               setShipStatusVal(ship.status);
@@ -937,7 +975,19 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                               setShipStatusNote(`Your shipment #${ship.id} status has been updated.`);
                               setShipStatusOpen(true);
                             }}>Change Status</Button>
-                            <Button size="sm" variant="outline" className="text-xs h-7 px-3">Tracking</Button>
+                            <Button size="sm" variant="outline" className="text-xs h-7 px-3" onClick={() => {
+                              setActiveShipIdx(idx);
+                              setEditShipForm({
+                                courierName: ship.courier === '—' ? '' : ship.courier,
+                                trackingNumber: ship.trackingNumber === '—' ? '' : ship.trackingNumber,
+                                dispatchDate: (ship as any).rawDispatchDate || '',
+                                estimatedDeliveryDate: (ship as any).rawEta || '',
+                                deliveryCharge: ship.deliveryCharge ? String(ship.deliveryCharge) : '',
+                                notes: (ship as any).notes || '',
+                              });
+                              setEditShipOpen(true);
+                            }}>Edit</Button>
+                            <Button size="sm" variant="outline" className="text-xs h-7 px-3" onClick={() => { setActiveShipIdx(idx); setTrackShipOpen(true); }}>Tracking</Button>
                           </div>
                         </div>
                       </div>
@@ -1854,6 +1904,192 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <Printer className="w-3.5 h-3.5 mr-1.5" /> Print
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── View Shipment Details Modal ───────────────────────────────────── */}
+      <Dialog open={viewShipOpen} onOpenChange={setViewShipOpen}>
+        <DialogContent className="max-w-lg p-0 gap-0 [&>button]:hidden">
+          <DialogTitle className="sr-only">Shipment Details</DialogTitle>
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
+            <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+              <Package className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base">Shipment Details</h2>
+              <p className="text-xs text-muted-foreground">{shipments[activeShipIdx]?.id}</p>
+            </div>
+            <button onClick={() => setViewShipOpen(false)} className="ml-auto p-1 rounded hover:bg-muted transition-colors">
+              <X className="w-4 h-4 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="p-5 space-y-4 text-sm">
+            {shipments[activeShipIdx] && (() => {
+              const s = shipments[activeShipIdx];
+              return (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    {([
+                      { label: 'Shipment #', value: s.id },
+                      { label: 'Status', value: s.status },
+                      { label: 'Courier', value: s.courier },
+                      { label: 'Tracking #', value: s.trackingNumber },
+                      { label: 'Dispatch Date', value: s.dispatchDate },
+                      { label: 'Est. Delivery', value: s.eta },
+                      { label: 'Delivery Charge', value: s.deliveryCharge ? `৳${s.deliveryCharge.toLocaleString()}` : '—' },
+                      { label: 'Type', value: s.type },
+                    ] as const).map(({ label, value }) => (
+                      <div key={label} className="border-b border-border pb-2">
+                        <span className="text-muted-foreground block text-[10px] uppercase tracking-wider">{label}</span>
+                        <span className="font-medium">{value || '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {s.products?.length > 0 && (
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground mb-2">Products ({s.products.length})</p>
+                      <div className="border border-border rounded-lg divide-y divide-border overflow-hidden text-xs">
+                        {s.products.map((p, i) => (
+                          <div key={i} className="flex justify-between items-center px-3 py-2">
+                            <span className="font-medium truncate mr-2">{p.name}</span>
+                            <span className="text-muted-foreground flex-shrink-0">Qty: {p.qty}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {(s as any).notes && (
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground mb-1">Notes</p>
+                      <p className="text-xs bg-muted/40 rounded px-3 py-2">{(s as any).notes}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+          <div className="border-t border-border flex justify-end gap-2 px-5 py-3">
+            <Button variant="outline" onClick={() => setViewShipOpen(false)}>Close</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Shipment Tracking Modal ────────────────────────────────────────── */}
+      <Dialog open={trackShipOpen} onOpenChange={setTrackShipOpen}>
+        <DialogContent className="max-w-lg p-0 gap-0 [&>button]:hidden">
+          <DialogTitle className="sr-only">Shipment Tracking</DialogTitle>
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
+            <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+              <Truck className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base">Tracking</h2>
+              <p className="text-xs text-muted-foreground">{shipments[activeShipIdx]?.id}</p>
+            </div>
+            <button onClick={() => setTrackShipOpen(false)} className="ml-auto p-1 rounded hover:bg-muted transition-colors">
+              <X className="w-4 h-4 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="p-5 space-y-4 text-sm">
+            {shipments[activeShipIdx] && (() => {
+              const s = shipments[activeShipIdx];
+              const events: any[] = (s as any).trackingEvents || [];
+              return (
+                <>
+                  <div className="rounded-lg bg-muted/40 border border-border px-4 py-3 text-xs flex flex-col gap-1.5">
+                    <div className="flex justify-between"><span className="text-muted-foreground">Courier</span><span className="font-semibold">{s.courier}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Tracking #</span><span className="font-semibold font-mono">{s.trackingNumber}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Status</span><span className="font-semibold">{s.status}</span></div>
+                  </div>
+                  {events.length > 0 ? (
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground mb-3">Tracking History</p>
+                      <div className="relative pl-5">
+                        <div className="absolute left-2 top-2 bottom-2 w-px bg-border" />
+                        {events.map((ev: any, i: number) => (
+                          <div key={i} className="relative mb-4 last:mb-0">
+                            <div className="absolute -left-[13px] top-1 w-3 h-3 rounded-full bg-primary border-2 border-background" />
+                            <p className="font-semibold text-xs">{(ev.status || '').replace(/_/g, ' ').replace(/\w/g, (c: string) => c.toUpperCase())}</p>
+                            {ev.description && <p className="text-xs text-muted-foreground mt-0.5">{ev.description}</p>}
+                            {ev.location && <p className="text-xs text-muted-foreground">📍 {ev.location}</p>}
+                            <p className="text-[10px] text-muted-foreground mt-0.5">{ev.created_at ? new Date(ev.created_at).toLocaleString('en-BD') : ''}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <Truck className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                      <p className="text-sm font-medium">No tracking events yet</p>
+                      <p className="text-xs mt-1">Tracking events will appear once the courier updates the shipment status.</p>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+          <div className="border-t border-border flex justify-end gap-2 px-5 py-3">
+            <Button variant="outline" onClick={() => setTrackShipOpen(false)}>Close</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Edit Shipment Modal ─────────────────────────────────────────────── */}
+      <Dialog open={editShipOpen} onOpenChange={setEditShipOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              Edit Shipment
+              <span className="text-xs text-muted-foreground font-normal">{shipments[activeShipIdx]?.id}</span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Courier / Delivery Partner</label>
+                <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
+                  value={editShipForm.courierName}
+                  onChange={e => setEditShipForm(f => ({ ...f, courierName: e.target.value }))}>
+                  <option value="">Select Courier</option>
+                  {COURIERS.map(c => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Tracking Number</label>
+                <Input value={editShipForm.trackingNumber} onChange={e => setEditShipForm(f => ({ ...f, trackingNumber: e.target.value }))} placeholder="Enter tracking number" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Dispatch Date</label>
+                <Input type="date" value={editShipForm.dispatchDate} onChange={e => setEditShipForm(f => ({ ...f, dispatchDate: e.target.value }))} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground block mb-1">Est. Delivery Date</label>
+                <Input type="date" value={editShipForm.estimatedDeliveryDate} onChange={e => setEditShipForm(f => ({ ...f, estimatedDeliveryDate: e.target.value }))} />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Delivery Charge (৳)</label>
+              <Input type="number" value={editShipForm.deliveryCharge} onChange={e => setEditShipForm(f => ({ ...f, deliveryCharge: e.target.value }))} placeholder="0" />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground block mb-1">Notes</label>
+              <textarea className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none h-16 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                placeholder="Delivery notes or instructions"
+                value={editShipForm.notes} onChange={e => setEditShipForm(f => ({ ...f, notes: e.target.value }))} />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEditShipOpen(false)}>Cancel</Button>
+            <Button
+              className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white"
+              onClick={handleEditShipment}
+              disabled={editShipSaving}
+            >
+              {editShipSaving ? 'Saving…' : 'Save Changes'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
