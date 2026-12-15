@@ -167,4 +167,20 @@ router.post('/merge', authMiddleware, async (req, res) => {
   } catch (e) { res.status(500).json({ message: e.message }); }
 });
 
+
+// DELETE /api/shipments/:id
+router.delete('/:id', authMiddleware, async (req, res) => {
+  try {
+    const [[row]] = await pool.query('SELECT * FROM shipments WHERE id=?', [req.params.id]);
+    if (!row) return res.status(404).json({ message: 'Shipment not found' });
+    const blocked = ['delivered', 'in_transit', 'out_for_delivery'];
+    if (blocked.includes((row.status || '').toLowerCase())) {
+      return res.status(400).json({ message: 'Cannot delete a shipment with status: ' + row.status });
+    }
+    await pool.query('DELETE FROM shipment_tracking_events WHERE shipment_id=?', [req.params.id]);
+    await pool.query('DELETE FROM shipment_items WHERE shipment_id=?', [req.params.id]);
+    await pool.query('DELETE FROM shipments WHERE id=?', [req.params.id]);
+    res.json({ message: 'Shipment deleted successfully' });
+  } catch (e) { res.status(500).json({ message: e.message }); }
+});
 module.exports = router;

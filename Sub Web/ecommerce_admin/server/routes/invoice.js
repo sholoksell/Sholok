@@ -60,6 +60,10 @@ router.get('/:orderNumber', async (req, res) => {
     const itemRows = items.map((it, i) => {
       const num = String(i + 1).padStart(2, '0');
       const tags = [it.category_name, it.brand_name || it.vendor_name].filter(Boolean);
+      const _qty = Number(it.quantity) || 1;
+      const _total = Number(it.total) || Number(it.subtotal) || 0;
+      const _unitPrice = Number(it.price) || Number(it.unit_price) || (_total > 0 ? _total / _qty : 0);
+      const _lineTotal = _total > 0 ? _total : _unitPrice * _qty;
       return `
         <tr>
           <td class="num">${num}</td>
@@ -70,8 +74,8 @@ router.get('/:orderNumber', async (req, res) => {
           </td>
           <td class="sku">${it.sku || '—'}</td>
           <td class="center">${it.quantity}</td>
-          <td class="right">${fmt(it.price)}</td>
-          <td class="right bold">${fmt(it.total)}</td>
+          <td class="right">${fmt(_unitPrice)}</td>
+          <td class="right bold">${fmt(_lineTotal)}</td>
         </tr>`;
     }).join('');
 
