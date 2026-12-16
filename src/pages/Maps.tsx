@@ -3,461 +3,937 @@ import Header from "@/components/portal/Header";
 import {
   Search, X, MapPin, Navigation, Layers, Heart, Clock, ArrowLeft,
   Utensils, Hotel, Activity, ShoppingBag, GraduationCap, Zap, Coffee,
-  TreePine, Menu, Share2, Loader2, LocateFixed,
+  TreePine, Menu, Share2, Loader2, LocateFixed, AlertTriangle, Shield,
+  Crosshair, Route, Trash2, ChevronUp, ChevronDown, Bell,
+  Copy, QrCode, Gauge, Fuel, Bus, Train, Flame, Building2, Settings,
 } from "lucide-react";
 
-/* MapLibre loaded from CDN — avoids Vite worker-bundling issues */
+/* ── CDN ───────────────────────────────────────── */
 const ML_VER = "4.7.1";
 const ML_CSS = "https://unpkg.com/maplibre-gl@" + ML_VER + "/dist/maplibre-gl.css";
 const ML_JS  = "https://unpkg.com/maplibre-gl@" + ML_VER + "/dist/maplibre-gl.js";
 const ml = () => (window as any).maplibregl as any;
-
 const DHAKA = { lng: 90.4125, lat: 23.8103 };
-const FREE_STYLE = "https://tiles.openfreemap.org/styles/liberty";
-const DARK_STYLE  = "https://tiles.openfreemap.org/styles/dark";
-const SAT_STYLE: any = { version: 8, sources: { sat: { type: "raster", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, attribution: "Esri" } }, layers: [{ id: "sat", type: "raster", source: "sat" }] };
+const RED = "#E53935";
+const STYLES: Record<string, any> = {
+  street:    "https://tiles.openfreemap.org/styles/liberty",
+  dark:      "https://tiles.openfreemap.org/styles/dark",
+  satellite: { version:8, sources:{ sat:{ type:"raster", tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize:256, attribution:"Esri" } }, layers:[{ id:"sat", type:"raster", source:"sat" }] },
+};
 
+/* ── Category data ──────────────────────────────── */
 const CATS = [
-  { key:"restaurant", label:"Restaurants", Icon:Utensils,   color:"#ef4444", q:"amenity=restaurant" },
-  { key:"hotel",      label:"Hotels",      Icon:Hotel,       color:"#3b82f6", q:"tourism=hotel" },
-  { key:"hospital",   label:"Hospitals",   Icon:Activity,    color:"#22c55e", q:"amenity=hospital" },
-  { key:"pharmacy",   label:"Pharmacy",    Icon:Zap,         color:"#8b5cf6", q:"amenity=pharmacy" },
-  { key:"atm",        label:"ATM",         Icon:Layers,      color:"#f59e0b", q:"amenity=atm" },
-  { key:"shopping",   label:"Shopping",    Icon:ShoppingBag, color:"#ec4899", q:"shop=supermarket" },
-  { key:"school",     label:"Schools",     Icon:GraduationCap, color:"#06b6d4", q:"amenity=school" },
-  { key:"cafe",       label:"Cafes",       Icon:Coffee,      color:"#a16207", q:"amenity=cafe" },
-  { key:"park",       label:"Parks",       Icon:TreePine,    color:"#16a34a", q:"leisure=park" },
+  { key:"restaurant", label:"Restaurants",  emoji:"🍽️", color:"#E53935", q:"amenity=restaurant" },
+  { key:"hotel",      label:"Hotels",        emoji:"🏨", color:"#1565C0", q:"tourism=hotel" },
+  { key:"hospital",   label:"Hospitals",     emoji:"🏥", color:"#2E7D32", q:"amenity=hospital" },
+  { key:"pharmacy",   label:"Pharmacy",      emoji:"💊", color:"#6A1B9A", q:"amenity=pharmacy" },
+  { key:"atm",        label:"ATMs",          emoji:"🏧", color:"#F57F17", q:"amenity=atm" },
+  { key:"bank",       label:"Banks",         emoji:"🏦", color:"#1976D2", q:"amenity=bank" },
+  { key:"petrol",     label:"Petrol",        emoji:"⛽", color:"#E65100", q:"amenity=fuel" },
+  { key:"shopping",   label:"Shopping",      emoji:"🛒", color:"#C2185B", q:"shop=supermarket" },
+  { key:"mall",       label:"Malls",         emoji:"🏬", color:"#7B1FA2", q:"shop=mall" },
+  { key:"school",     label:"Schools",       emoji:"🏫", color:"#0288D1", q:"amenity=school" },
+  { key:"cafe",       label:"Cafes",         emoji:"☕", color:"#795548", q:"amenity=cafe" },
+  { key:"park",       label:"Parks",         emoji:"🌳", color:"#388E3C", q:"leisure=park" },
+  { key:"police",     label:"Police",        emoji:"🚔", color:"#283593", q:"amenity=police" },
+  { key:"fire",       label:"Fire Station",  emoji:"🚒", color:"#B71C1C", q:"amenity=fire_station" },
+  { key:"bus",        label:"Bus Stations",  emoji:"🚌", color:"#00838F", q:"amenity=bus_station" },
+  { key:"train",      label:"Train",         emoji:"🚆", color:"#4527A0", q:"railway=station" },
+  { key:"tourist",    label:"Tourist",       emoji:"🗺️", color:"#1B5E20", q:"tourism=attraction" },
+  { key:"mosque",     label:"Mosques",       emoji:"🕌", color:"#1A237E", q:"amenity=place_of_worship" },
 ];
 
-interface Place { id:string; name:string; address:string; lat:number; lng:number; category?:string; }
-interface Sug   { name:string; sub:string; lat:number; lng:number; }
+/* ── Types ──────────────────────────────────────── */
+interface Place { id:string; name:string; address:string; lat:number; lng:number; cat?:string; }
+interface GPSData { lat:number; lng:number; accuracy:number; speed:number|null; heading:number|null; alt:number|null; }
+interface TrackPt { lat:number; lng:number; t:number; }
+interface Geofence { id:string; name:string; lat:number; lng:number; radius:number; type:"safe"|"alert"; }
 
-const LS_SAVED  = "sholok_m_saved";
-const LS_RECENT = "sholok_m_recent";
-const loadLS = (k:string): Place[] => { try { return JSON.parse(localStorage.getItem(k)||"[]"); } catch { return []; } };
+/* ── LocalStorage ───────────────────────────────── */
+const LS = { saved:"sm_saved3", recent:"sm_recent3", history:"sm_hist3", gf:"sm_gf3" };
+function loadLS<T>(k:string, d:T): T { try { return JSON.parse(localStorage.getItem(k)||"null") ?? d; } catch { return d; } }
+function saveLS(k:string, v:unknown) { try { localStorage.setItem(k,JSON.stringify(v)); } catch {} }
 
+/* ── Geo helpers ────────────────────────────────── */
+function circleGeoJSON(lat:number, lng:number, radiusM:number) {
+  const pts = 64, coords:number[][] = [];
+  for (let i=0;i<=pts;i++) {
+    const a=(i*360/pts)*Math.PI/180;
+    coords.push([lng+(radiusM/(111320*Math.cos(lat*Math.PI/180)))*Math.sin(a), lat+(radiusM/111320)*Math.cos(a)]);
+  }
+  return { type:"Feature", geometry:{ type:"Polygon", coordinates:[coords] } };
+}
+function haversine(la1:number,lo1:number,la2:number,lo2:number) {
+  const R=6371000,dLa=((la2-la1)*Math.PI)/180,dLo=((lo2-lo1)*Math.PI)/180;
+  const a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+type TabKey = "map"|"search"|"nearby"|"routes"|"tools";
+type LayerKey = "street"|"dark"|"satellite";
+type DirMode = "driving"|"walking"|"cycling";
+
+/* ══════════════════════════════════════════════════
+   MAIN COMPONENT
+══════════════════════════════════════════════════ */
 export default function Maps() {
-  const mapDiv  = useRef<HTMLDivElement>(null);
-  const mapInst = useRef<any>(null);
-  const pinRef  = useRef<any>(null);
-  const nearPins = useRef<any[]>([]);
-  const sugTimer = useRef<ReturnType<typeof setTimeout>>();
+  /* refs */
+  const mapDiv    = useRef<HTMLDivElement>(null);
+  const mapInst   = useRef<any>(null);
+  const pinRef    = useRef<any>(null);
+  const nearPins  = useRef<any[]>([]);
+  const watchRef  = useRef<number|null>(null);
+  const histRef   = useRef<TrackPt[]>([]);
+  const sugTimer  = useRef<ReturnType<typeof setTimeout>>();
+
+  /* CDN */
   const [mlReady, setMlReady] = useState(false);
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [layer, setLayer]             = useState<"street"|"dark"|"satellite">("street");
-  const [layerMenu, setLayerMenu]     = useState(false);
-  const [locating, setLocating]       = useState(false);
-  const [view, setView]               = useState<"home"|"place"|"nearby"|"dir">("home");
-  const [q, setQ]                     = useState("");
-  const [sugs, setSugs]               = useState<Sug[]>([]);
-  const [loadSug, setLoadSug]         = useState(false);
-  const [place, setPlace]             = useState<Place|null>(null);
+  /* Layout */
+  const [tab, setTab]           = useState<TabKey>("map");
+  const [sheet, setSheet]       = useState(false);
+  const [sheetFull, setSheetFull] = useState(false);
+  const [layer, setLayer]       = useState<LayerKey>("street");
+  const [layerMenu, setLayerMenu] = useState(false);
+
+  /* Search */
+  const [q, setQ]               = useState("");
+  const [sugs, setSugs]         = useState<Place[]>([]);
+  const [loadSug, setLoadSug]   = useState(false);
+
+  /* Place */
+  const [place, setPlace]       = useState<Place|null>(null);
+
+  /* Nearby */
   const [nearbyCat, setNearbyCat]     = useState("");
   const [nearbyList, setNearbyList]   = useState<Place[]>([]);
   const [loadNearby, setLoadNearby]   = useState(false);
-  const [dirFrom, setDirFrom]         = useState("");
-  const [dirTo, setDirTo]             = useState("");
-  const [dirMode, setDirMode]         = useState<"driving"|"walking"|"cycling">("driving");
-  const [dirRes, setDirRes]           = useState<{km:string;time:string;steps:string[]}|null>(null);
-  const [loadDir, setLoadDir]         = useState(false);
-  const [saved, setSaved]             = useState<Place[]>(() => loadLS(LS_SAVED));
-  const [recent, setRecent]           = useState<Place[]>(() => loadLS(LS_RECENT));
 
-  /* Load MapLibre from CDN */
+  /* Directions */
+  const [dirFrom, setDirFrom]   = useState("");
+  const [dirTo, setDirTo]       = useState("");
+  const [dirMode, setDirMode]   = useState<DirMode>("driving");
+  const [dirRes, setDirRes]     = useState<{km:string;time:string;steps:string[]}|null>(null);
+  const [loadDir, setLoadDir]   = useState(false);
+
+  /* Saved / Recent */
+  const [saved, setSaved]       = useState<Place[]>(()=>loadLS(LS.saved,[]));
+  const [recent, setRecent]     = useState<Place[]>(()=>loadLS(LS.recent,[]));
+
+  /* GPS */
+  const [gps, setGps]           = useState<GPSData|null>(null);
+  const [tracking, setTracking] = useState(false);
+  const [trackHistory, setTrackHistory] = useState<TrackPt[]>(()=>loadLS(LS.history,[]));
+
+  /* Geofences */
+  const [geofences, setGeofences] = useState<Geofence[]>(()=>loadLS(LS.gf,[]));
+  const [gfAlert, setGfAlert]   = useState<string|null>(null);
+  const [addingGf, setAddingGf] = useState(false);
+  const [newGfCenter, setNewGfCenter] = useState<{lat:number;lng:number}|null>(null);
+  const [newGfName, setNewGfName] = useState("");
+  const [newGfRadius, setNewGfRadius] = useState(500);
+  const [newGfType, setNewGfType] = useState<"safe"|"alert">("safe");
+
+  /* SOS */
+  const [sosConfirm, setSosConfirm] = useState(false);
+
+  /* Share */
+  const [copied, setCopied]     = useState("");
+
+  /* ── CDN Load ─────────────────────────────────── */
   useEffect(() => {
     if ((window as any).maplibregl) { setMlReady(true); return; }
-    if (!document.querySelector('link[href="' + ML_CSS + '"]')) {
-      const link = document.createElement("link");
-      link.rel = "stylesheet"; link.href = ML_CSS;
-      document.head.appendChild(link);
+    if (!document.querySelector('[data-mlcss]')) {
+      const link=document.createElement("link"); link.rel="stylesheet"; link.href=ML_CSS; link.dataset.mlcss="1"; document.head.appendChild(link);
     }
-    const script = document.createElement("script");
-    script.src = ML_JS; script.async = true;
-    script.onload = () => setMlReady(true);
-    document.head.appendChild(script);
+    const s=document.createElement("script"); s.src=ML_JS; s.async=true; s.onload=()=>setMlReady(true); document.head.appendChild(s);
   }, []);
 
-  /* Map init */
+  /* ── Map Init ─────────────────────────────────── */
+  const addOverlays = useCallback(() => {
+    const m=mapInst.current; if (!m||!m.isStyleLoaded()) return;
+    if (gps) addGPSToMap(m, gps.lat, gps.lng, gps.accuracy);
+    if (histRef.current.length>1) addHistoryToMap(m);
+    geofences.forEach(gf=>addGfToMap(m,gf));
+  }, [gps, geofences]);
+
   useEffect(() => {
-    if (!mlReady || !mapDiv.current || mapInst.current) return;
-    const maplibregl = ml();
-    const m = new maplibregl.Map({
-      container: mapDiv.current, style: FREE_STYLE,
-      center: [DHAKA.lng, DHAKA.lat], zoom: 11, attributionControl: false,
+    if (!mlReady||!mapDiv.current||mapInst.current) return;
+    const ML=ml();
+    const m=new ML.Map({
+      container:mapDiv.current, style:STYLES.street,
+      center:[DHAKA.lng,DHAKA.lat], zoom:11, attributionControl:false,
     });
-    m.addControl(new maplibregl.AttributionControl({compact:true}), "bottom-right");
-    m.addControl(new maplibregl.NavigationControl({showCompass:true}), "top-right");
-    m.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-left");
-    m.on("click", async (e: any) => {
-      const {lng, lat} = e.lngLat;
-      let name = lat.toFixed(5) + ", " + lng.toFixed(5);
-      try {
-        const r = await fetch("https://nominatim.openstreetmap.org/reverse?lat=" + lat + "&lon=" + lng + "&format=json", {headers:{"User-Agent":"SholokMaps/1.0"}});
-        const d = await r.json(); if (d.display_name) name = d.display_name.split(",")[0];
-      } catch {}
-      selectPlace({id:"click-"+Date.now(), name, address:"", lat, lng});
-    });
-    mapInst.current = m;
-    const p = new URLSearchParams(location.search);
-    const pLat = parseFloat(p.get("lat")||""), pLng = parseFloat(p.get("lng")||"");
-    const pName = p.get("name")||"";
-    if (pLat && pLng) m.once("idle", () => selectPlace({id:"url",name:pName||"Shared Location",address:"",lat:pLat,lng:pLng}));
-    return () => { m.remove(); mapInst.current = null; };
+    m.addControl(new ML.AttributionControl({compact:true}),"bottom-right");
+    m.addControl(new ML.NavigationControl({showCompass:true}),"top-right");
+    m.addControl(new ML.ScaleControl({unit:"metric"}),"bottom-left");
+    m.on("style.load", ()=>addOverlays());
+    m.on("click", handleMapClick);
+    mapInst.current=m;
+    histRef.current=loadLS(LS.history,[]);
+    const p=new URLSearchParams(location.search);
+    const pLat=parseFloat(p.get("lat")||""),pLng=parseFloat(p.get("lng")||"");
+    if (pLat&&pLng) m.once("idle",()=>selectPlace({id:"url",name:p.get("name")||"Shared Location",address:"",lat:pLat,lng:pLng}));
+    return () => { stopTracking(); m.remove(); mapInst.current=null; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mlReady]);
 
-  /* Layer switching */
+  /* ── Layer switch ─────────────────────────────── */
   useEffect(() => {
-    const m = mapInst.current; if (!m) return;
-    if (layer==="satellite") m.setStyle(SAT_STYLE);
-    else if (layer==="dark") m.setStyle(DARK_STYLE);
-    else m.setStyle(FREE_STYLE);
+    const m=mapInst.current; if (!m) return;
+    m.setStyle(STYLES[layer]);
   }, [layer]);
 
-  /* Search autocomplete */
-  const onQ = (v:string) => {
-    setQ(v); clearTimeout(sugTimer.current);
-    if (!v.trim()) { setSugs([]); return; }
-    setLoadSug(true);
-    sugTimer.current = setTimeout(async () => {
-      try {
-        const c = mapInst.current?.getCenter() ?? DHAKA;
-        const r = await fetch("https://photon.komoot.io/api/?q=" + encodeURIComponent(v) + "&limit=6&lat=" + c.lat + "&lon=" + c.lng);
-        const d = await r.json();
-        setSugs((d.features||[]).map((f:any) => ({
-          name: f.properties.name||f.properties.street||"Unknown",
-          sub: [f.properties.city,f.properties.state,f.properties.country].filter(Boolean).join(", "),
-          lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0],
-        })));
-      } catch { setSugs([]); }
-      setLoadSug(false);
-    }, 300);
-  };
-
-  /* Select / fly to place */
-  const selectPlace = useCallback((p:Place) => {
-    setSugs([]); setQ(p.name); setPlace(p); setView("place");
-    setNearbyList([]); setNearbyCat("");
-    nearPins.current.forEach(m => m.remove()); nearPins.current = [];
-    mapInst.current?.flyTo({center:[p.lng,p.lat],zoom:15,essential:true});
-    pinRef.current?.remove();
-    const maplibregl = ml();
-    if (maplibregl && mapInst.current) {
-      const el = document.createElement("div");
-      el.style.cssText = "width:28px;height:28px;background:#ef4444;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,.3)";
-      pinRef.current = new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(mapInst.current);
+  /* ── GPS watch ────────────────────────────────── */
+  useEffect(() => {
+    if (!tracking) {
+      if (watchRef.current!==null) { navigator.geolocation.clearWatch(watchRef.current); watchRef.current=null; }
+      return;
     }
-    setRecent(prev => { const u=[p,...prev.filter(r=>r.id!==p.id)].slice(0,10); localStorage.setItem(LS_RECENT,JSON.stringify(u)); return u; });
-  }, []);
+    if (!navigator.geolocation) { setTracking(false); return; }
+    watchRef.current=navigator.geolocation.watchPosition(pos=>{
+      const {latitude:lat,longitude:lng,accuracy,speed,heading,altitude}=pos.coords;
+      const g:GPSData={lat,lng,accuracy,speed,heading,alt:altitude};
+      setGps(g);
+      const m=mapInst.current; if (m&&m.isStyleLoaded()) addGPSToMap(m,lat,lng,accuracy);
+      checkGeofences(lat,lng);
+      const now=Date.now();
+      const h=histRef.current;
+      if (!h.length||now-h[h.length-1].t>15000) {
+        const updated=[...h.slice(-500),{lat,lng,t:now}];
+        histRef.current=updated;
+        setTrackHistory(updated);
+        saveLS(LS.history,updated);
+        const m2=mapInst.current; if (m2&&m2.isStyleLoaded()) addHistoryToMap(m2);
+      }
+    },()=>{},{enableHighAccuracy:true,maximumAge:5000});
+    return ()=>{ if (watchRef.current!==null) navigator.geolocation.clearWatch(watchRef.current); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracking]);
 
-  /* Saved places */
-  const isSaved = (p:Place) => saved.some(s => s.id===p.id);
-  const toggleSave = (p:Place) => {
-    setSaved(prev => { const u=isSaved(p)?prev.filter(s=>s.id!==p.id):[p,...prev]; localStorage.setItem(LS_SAVED,JSON.stringify(u)); return u; });
+  /* ── Map helpers ─────────────────────────────── */
+  function addGPSToMap(m:any, lat:number, lng:number, accuracy:number) {
+    const circData=circleGeoJSON(lat,lng,accuracy);
+    if (m.getSource("gps-acc")) { m.getSource("gps-acc").setData(circData); }
+    else {
+      m.addSource("gps-acc",{type:"geojson",data:circData});
+      m.addLayer({id:"gps-acc-fill",type:"fill",source:"gps-acc",paint:{"fill-color":"#1565C0","fill-opacity":0.12}});
+      m.addLayer({id:"gps-acc-line",type:"line",source:"gps-acc",paint:{"line-color":"#1565C0","line-width":1.5}});
+    }
+    const dotData={type:"Feature",geometry:{type:"Point",coordinates:[lng,lat]}};
+    if (m.getSource("gps-dot")) { m.getSource("gps-dot").setData(dotData); }
+    else {
+      m.addSource("gps-dot",{type:"geojson",data:dotData});
+      m.addLayer({id:"gps-dot",type:"circle",source:"gps-dot",paint:{"circle-radius":9,"circle-color":"#1565C0","circle-stroke-width":3,"circle-stroke-color":"white","circle-pitch-alignment":"map"}});
+    }
+  }
+
+  function addHistoryToMap(m:any) {
+    const h=histRef.current; if (h.length<2) return;
+    const lineData={type:"Feature",geometry:{type:"LineString",coordinates:h.map(p=>[p.lng,p.lat])}};
+    if (m.getSource("track-hist")) m.getSource("track-hist").setData(lineData);
+    else {
+      m.addSource("track-hist",{type:"geojson",data:lineData});
+      m.addLayer({id:"track-hist",type:"line",source:"track-hist",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":RED,"line-width":2.5,"line-opacity":0.7}});
+    }
+  }
+
+  function addGfToMap(m:any, gf:Geofence) {
+    const color=gf.type==="safe"?"#2E7D32":RED;
+    const data=circleGeoJSON(gf.lat,gf.lng,gf.radius);
+    if (!m.getSource("gf-"+gf.id)) {
+      m.addSource("gf-"+gf.id,{type:"geojson",data});
+      m.addLayer({id:"gf-fill-"+gf.id,type:"fill",source:"gf-"+gf.id,paint:{"fill-color":color,"fill-opacity":0.08}});
+      m.addLayer({id:"gf-line-"+gf.id,type:"line",source:"gf-"+gf.id,paint:{"line-color":color,"line-width":2,"line-dasharray":[4,3]}});
+    }
+  }
+
+  function removeGfFromMap(gfId:string) {
+    const m=mapInst.current; if (!m||!m.isStyleLoaded()) return;
+    ["gf-fill-","gf-line-"].forEach(p=>{ if(m.getLayer(p+gfId))m.removeLayer(p+gfId); });
+    if (m.getSource("gf-"+gfId)) m.removeSource("gf-"+gfId);
+  }
+
+  function stopTracking() {
+    if (watchRef.current!==null) { navigator.geolocation.clearWatch(watchRef.current); watchRef.current=null; }
+    setTracking(false);
+  }
+
+  function checkGeofences(lat:number, lng:number) {
+    geofences.forEach(gf=>{
+      if (haversine(lat,lng,gf.lat,gf.lng)<=gf.radius) setGfAlert("Inside: "+gf.name);
+    });
+  }
+
+  /* ── Map click ───────────────────────────────── */
+  const handleMapClick = useCallback(async (e:any) => {
+    const {lng,lat}=e.lngLat;
+    if (addingGf) { setNewGfCenter({lat,lng}); setAddingGf(false); return; }
+    let name=lat.toFixed(5)+", "+lng.toFixed(5);
+    try {
+      const r=await fetch("https://nominatim.openstreetmap.org/reverse?lat="+lat+"&lon="+lng+"&format=json",{headers:{"User-Agent":"SholokMaps/1.0"}});
+      const d=await r.json(); if (d.display_name) name=d.display_name.split(",")[0];
+    } catch {}
+    selectPlace({id:"tap-"+Date.now(),name,address:"",lat,lng});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[addingGf]);
+
+  /* ── Search ──────────────────────────────────── */
+  const onSearch=(v:string)=>{
+    setQ(v); clearTimeout(sugTimer.current);
+    if (!v.trim()){setSugs([]);return;}
+    setLoadSug(true);
+    sugTimer.current=setTimeout(async()=>{
+      try {
+        const c=mapInst.current?.getCenter()??DHAKA;
+        const r=await fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(v)+"&limit=8&lat="+c.lat+"&lon="+c.lng);
+        const d=await r.json();
+        setSugs((d.features||[]).map((f:any,i:number)=>({
+          id:"sg"+i,name:f.properties.name||f.properties.street||"Unknown",
+          address:[f.properties.city,f.properties.country].filter(Boolean).join(", "),
+          lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],
+        })));
+      } catch {setSugs([]);}
+      setLoadSug(false);
+    },300);
   };
 
-  /* Nearby via Overpass */
-  const fetchNearby = async (catKey:string) => {
-    const cat = CATS.find(c=>c.key===catKey); if (!cat) return;
-    if (nearbyCat===catKey) { setNearbyList([]); setNearbyCat(""); setView(place?"place":"home"); return; }
-    setNearbyCat(catKey); setLoadNearby(true); setView("nearby");
+  /* ── Select place ────────────────────────────── */
+  const selectPlace=useCallback((p:Place)=>{
+    setSugs([]); setQ(p.name); setPlace(p);
+    setSheet(true); setSheetFull(false); setTab("map");
     nearPins.current.forEach(m=>m.remove()); nearPins.current=[];
-    const c = mapInst.current?.getCenter() ?? DHAKA;
-    const oq = "[out:json][timeout:15];(node[" + cat.q + "](around:2000," + c.lat + "," + c.lng + ");way[" + cat.q + "](around:2000," + c.lat + "," + c.lng + "););out center 40;";
+    pinRef.current?.remove();
+    mapInst.current?.flyTo({center:[p.lng,p.lat],zoom:15,essential:true});
+    const ML=ml();
+    if (ML&&mapInst.current) {
+      const el=document.createElement("div");
+      el.style.cssText="width:28px;height:36px;cursor:pointer;";
+      el.innerHTML='<svg viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><path d="M12 0C5.37 0 0 5.37 0 12c0 9 12 20 12 20S24 21 24 12C24 5.37 18.63 0 12 0z" fill="'+RED+'"/><circle cx="12" cy="12" r="5" fill="white"/></svg>';
+      pinRef.current=new ML.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(mapInst.current);
+    }
+    setRecent(prev=>{const u=[p,...prev.filter(r=>r.id!==p.id)].slice(0,20);saveLS(LS.recent,u);return u;});
+  },[]);
+
+  const isSaved=(p:Place)=>saved.some(s=>s.id===p.id);
+  const toggleSave=(p:Place)=>setSaved(prev=>{const u=isSaved(p)?prev.filter(s=>s.id!==p.id):[p,...prev];saveLS(LS.saved,u);return u;});
+
+  /* ── Nearby ──────────────────────────────────── */
+  const fetchNearby=async(catKey:string)=>{
+    const cat=CATS.find(c=>c.key===catKey); if (!cat) return;
+    if (nearbyCat===catKey&&nearbyList.length){setNearbyList([]);setNearbyCat("");return;}
+    setNearbyCat(catKey); setLoadNearby(true);
+    nearPins.current.forEach(m=>m.remove()); nearPins.current=[];
+    const c=mapInst.current?.getCenter()??DHAKA;
+    const oq=`[out:json][timeout:15];(node[${cat.q}](around:2000,${c.lat},${c.lng});way[${cat.q}](around:2000,${c.lat},${c.lng}););out center 40;`;
     try {
-      const r = await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:"data="+encodeURIComponent(oq)});
-      const d = await r.json();
-      const list:Place[] = d.elements.map((el:any)=>({
-        id:"osm-"+el.id, name:el.tags?.name||cat.label,
-        address:el.tags?.["addr:street"]||el.tags?.["addr:full"]||"",
-        lat:el.lat||el.center?.lat, lng:el.lon||el.center?.lon, category:catKey,
+      const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:"data="+encodeURIComponent(oq)});
+      const d=await r.json();
+      const list:Place[]=d.elements.map((el:any)=>({
+        id:"osm-"+el.id,name:el.tags?.name||cat.label,
+        address:el.tags?.["addr:street"]||"",
+        lat:el.lat||el.center?.lat,lng:el.lon||el.center?.lon,cat:catKey,
       })).filter((p:Place)=>p.lat&&p.lng);
       setNearbyList(list);
-      const maplibregl = ml();
-      list.forEach(p => {
-        const el = document.createElement("div");
-        el.style.cssText = "width:20px;height:20px;background:" + cat.color + ";border-radius:50%;border:2.5px solid white;box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer";
-        el.onclick = () => selectPlace(p);
-        if (mapInst.current && maplibregl)
-          nearPins.current.push(new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(mapInst.current));
+      const ML=ml();
+      list.forEach(p=>{
+        const el=document.createElement("div");
+        el.style.cssText=`width:26px;height:26px;background:${cat.color};border-radius:50%;border:2.5px solid white;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1;`;
+        el.textContent=cat.emoji;
+        el.onclick=()=>selectPlace(p);
+        if (mapInst.current&&ML) nearPins.current.push(new ML.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(mapInst.current));
       });
-    } catch { setNearbyList([]); }
+    } catch {setNearbyList([]);}
     setLoadNearby(false);
   };
 
-  /* Directions via OSRM */
-  const getDir = async () => {
+  /* ── Directions ──────────────────────────────── */
+  const getDirections=async()=>{
     if (!dirFrom.trim()||!dirTo.trim()) return;
     setLoadDir(true); setDirRes(null);
-    const geo = async (q:string) => {
-      const r = await fetch("https://photon.komoot.io/api/?q=" + encodeURIComponent(q) + "&limit=1");
-      const d = await r.json(); const f = d.features?.[0];
-      return f ? {lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]} : null;
+    const geo=async(q:string)=>{
+      const r=await fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=1");
+      const d=await r.json(); const f=d.features?.[0];
+      return f?{lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]}:null;
     };
     try {
-      const [from,to] = await Promise.all([geo(dirFrom),geo(dirTo)]);
-      if (!from||!to) { setDirRes({km:"?",time:"Cannot find locations",steps:[]}); return; }
-      const r = await fetch("https://router.project-osrm.org/route/v1/" + dirMode + "/" + from.lng + "," + from.lat + ";" + to.lng + "," + to.lat + "?steps=true&geometries=geojson");
-      const d = await r.json();
-      if (d.code!=="Ok") { setDirRes({km:"?",time:"Route not found",steps:[]}); return; }
-      const route = d.routes[0];
-      const km = (route.distance/1000).toFixed(1);
-      const mins = Math.round(route.duration/60);
-      const time = mins<60 ? mins+" min" : Math.floor(mins/60)+"h "+mins%60+"m";
-      const steps = route.legs[0].steps.map((s:any)=>s.maneuver?.instruction||s.maneuver?.type||"Continue").filter(Boolean);
-      const m = mapInst.current; const maplibregl = ml();
-      if (m && maplibregl) {
-        ["route","route-bg"].forEach(id=>{ if(m.getLayer(id))m.removeLayer(id); if(m.getSource(id))m.removeSource(id); });
+      const [from,to]=await Promise.all([geo(dirFrom),geo(dirTo)]);
+      if (!from||!to){setDirRes({km:"?",time:"Cannot find locations",steps:[]});setLoadDir(false);return;}
+      const r=await fetch(`https://router.project-osrm.org/route/v1/${dirMode}/${from.lng},${from.lat};${to.lng},${to.lat}?steps=true&geometries=geojson`);
+      const d=await r.json();
+      if (d.code!=="Ok"){setDirRes({km:"?",time:"Route not found",steps:[]});setLoadDir(false);return;}
+      const route=d.routes[0];
+      const km=(route.distance/1000).toFixed(1);
+      const mins=Math.round(route.duration/60);
+      const time=mins<60?mins+" min":Math.floor(mins/60)+"h "+(mins%60)+"m";
+      const steps=route.legs[0].steps.map((s:any)=>s.maneuver?.instruction||s.maneuver?.type||"Continue").filter(Boolean);
+      const m=mapInst.current; const ML=ml();
+      if (m&&ML&&m.isStyleLoaded()) {
+        ["route","route-bg"].forEach(id=>{if(m.getLayer(id))m.removeLayer(id);if(m.getSource(id))m.removeSource(id);});
         m.addSource("route-bg",{type:"geojson",data:{type:"Feature",geometry:route.geometry}});
-        m.addLayer({id:"route-bg",type:"line",source:"route-bg",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"white","line-width":8}});
+        m.addLayer({id:"route-bg",type:"line",source:"route-bg",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"white","line-width":10}});
         m.addSource("route",{type:"geojson",data:{type:"Feature",geometry:route.geometry}});
-        m.addLayer({id:"route",type:"line",source:"route",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"#1a73e8","line-width":5}});
-        const coords = route.geometry.coordinates;
-        const bounds = coords.reduce((b:any,c:any)=>b.extend(c),new maplibregl.LngLatBounds(coords[0],coords[0]));
+        m.addLayer({id:"route",type:"line",source:"route",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"#1565C0","line-width":6}});
+        const coords=route.geometry.coordinates;
+        const bounds=coords.reduce((b:any,c:any)=>b.extend(c),new ML.LngLatBounds(coords[0],coords[0]));
         m.fitBounds(bounds,{padding:80});
       }
       setDirRes({km,time,steps});
-    } catch { setDirRes({km:"?",time:"Routing error. Try again.",steps:[]}); }
+    } catch {setDirRes({km:"?",time:"Routing error",steps:[]});}
     setLoadDir(false);
   };
 
-  /* GPS */
-  const locate = () => {
+  /* ── GPS ─────────────────────────────────────── */
+  const locateOnce=()=>{
     if (!navigator.geolocation) return;
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(p => {
-      mapInst.current?.flyTo({center:[p.coords.longitude,p.coords.latitude],zoom:16});
-      setLocating(false);
-    }, () => setLocating(false), {enableHighAccuracy:true});
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const {latitude:lat,longitude:lng,accuracy}=pos.coords;
+      mapInst.current?.flyTo({center:[lng,lat],zoom:16,essential:true});
+      const m=mapInst.current; if (m&&m.isStyleLoaded()) addGPSToMap(m,lat,lng,accuracy);
+    },()=>{},{enableHighAccuracy:true});
   };
 
-  /* Share link */
-  const sharePlace = (p:Place) => {
-    const url = location.origin + "/maps?lat=" + p.lat + "&lng=" + p.lng + "&name=" + encodeURIComponent(p.name);
-    if (navigator.share) navigator.share({title:p.name,url});
-    else navigator.clipboard.writeText(url).then(()=>alert("Link copied!"));
+  const toggleTracking=()=>{
+    if (tracking){stopTracking();return;}
+    if (!navigator.geolocation){alert("Geolocation not supported");return;}
+    setTracking(true); mapInst.current?.flyTo({zoom:16});
   };
 
-  const catDef = CATS.find(c=>c.key===nearbyCat);
-  const sb = "flex flex-col bg-white border-r border-gray-200 shadow-xl z-20 transition-all duration-300 overflow-hidden";
+  /* ── SOS ─────────────────────────────────────── */
+  const sendSOS=()=>{
+    if (!gps) return;
+    const msg=`\u{1F198} SOS EMERGENCY - I need help!\n\n\u{1F4CD} My location: ${gps.lat.toFixed(6)}, ${gps.lng.toFixed(6)}\n\u{1F5FA}️ Google Maps: https://www.google.com/maps?q=${gps.lat},${gps.lng}\n\u{23F0} Time: ${new Date().toLocaleString()}`;
+    if (navigator.share) navigator.share({title:"\u{1F198} SOS Emergency",text:msg}).catch(()=>{});
+    else { navigator.clipboard.writeText(msg); setCopied("sos"); setTimeout(()=>setCopied(""),2000); }
+    setSosConfirm(false);
+  };
 
-  return (
-    <div className="flex flex-col" style={{height:"100dvh"}}>
-      <Header />
-      <div className="flex flex-1 overflow-hidden relative">
+  /* ── Share ───────────────────────────────────── */
+  const sharePlace=(p:Place)=>{
+    const url=location.origin+"/maps?lat="+p.lat+"&lng="+p.lng+"&name="+encodeURIComponent(p.name);
+    if (navigator.share) navigator.share({title:p.name,url}).catch(()=>{});
+    else { navigator.clipboard.writeText(url); setCopied("link"); setTimeout(()=>setCopied(""),2000); }
+  };
+  const copyCoords=(p:Place)=>{ navigator.clipboard.writeText(p.lat.toFixed(6)+", "+p.lng.toFixed(6)); setCopied("coords"); setTimeout(()=>setCopied(""),2000); };
 
-        {/* Sidebar */}
-        <aside className={sb + (sidebarOpen ? " w-full md:w-[380px]" : " w-0") + " absolute md:relative inset-0 md:inset-auto max-h-[60vh] md:max-h-full"}>
-          {/* Search bar */}
-          <div className="p-3 border-b border-gray-100 bg-white shrink-0">
-            <div className="relative">
-              <div className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none">
-                {loadSug ? <Loader2 className="w-4 h-4 text-gray-400 animate-spin"/> : <Search className="w-4 h-4 text-gray-500"/>}
-              </div>
-              <input value={q} onChange={e=>onQ(e.target.value)} onKeyDown={e=>e.key==="Escape"&&setSugs([])}
-                placeholder="Search Sholok Maps"
-                className="w-full pl-10 pr-9 py-2.5 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"/>
-              {q&&<button onClick={()=>{setQ("");setSugs([]);setPlace(null);setView("home");nearPins.current.forEach(m=>m.remove());nearPins.current=[];pinRef.current?.remove();}} className="absolute right-3 inset-y-0 flex items-center"><X className="w-4 h-4 text-gray-400"/></button>}
-              {sugs.length>0&&(
-                <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden">
-                  {sugs.map((s,i)=>(
-                    <button key={i} onClick={()=>{setSugs([]);selectPlace({id:"s"+i+"-"+s.lat,name:s.name,address:s.sub,lat:s.lat,lng:s.lng});}} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-gray-50 text-left transition-colors">
-                      <MapPin className="w-4 h-4 text-gray-400 mt-0.5 shrink-0"/>
-                      <div><div className="text-sm font-medium text-gray-800">{s.name}</div>{s.sub&&<div className="text-xs text-gray-500">{s.sub}</div>}</div>
-                    </button>
-                  ))}
-                </div>
-              )}
+  /* ── Geofence helpers ────────────────────────── */
+  const saveNewGf=()=>{
+    if (!newGfCenter||!newGfName.trim()) return;
+    const gf:Geofence={id:Date.now().toString(),name:newGfName,lat:newGfCenter.lat,lng:newGfCenter.lng,radius:newGfRadius,type:newGfType};
+    setGeofences(prev=>{const u=[...prev,gf];saveLS(LS.gf,u);return u;});
+    const m=mapInst.current; if (m&&m.isStyleLoaded()) addGfToMap(m,gf);
+    setNewGfCenter(null); setNewGfName(""); setNewGfRadius(500);
+  };
+  const deleteGf=(id:string)=>{
+    removeGfFromMap(id);
+    setGeofences(prev=>{const u=prev.filter(g=>g.id!==id);saveLS(LS.gf,u);return u;});
+  };
+
+  /* ── History export ──────────────────────────── */
+  const exportGPX=()=>{
+    const pts=histRef.current; if (!pts.length) return;
+    const gpx=`<?xml version="1.0"?><gpx version="1.1" creator="SholokMaps"><trk><name>Sholok Track</name><trkseg>${pts.map(p=>`<trkpt lat="${p.lat}" lon="${p.lng}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([gpx],{type:"application/gpx+xml"})); a.download="sholok-track.gpx"; a.click();
+  };
+
+  /* ── Tab helpers ─────────────────────────────── */
+  const goTab=(t:TabKey)=>{ setTab(t); setSheet(t!=="map"); if (t!=="map") setSheetFull(true); };
+
+  /* ══════════════════════════════════════════════
+     RENDER
+  ══════════════════════════════════════════════ */
+  const sheetY=sheet?(sheetFull?"translate-y-0":"translate-y-[45%]"):"translate-y-full";
+
+  /* Place card (shared between mobile sheet and desktop sidebar) */
+  const PlaceCard=()=>place?(
+    <div>
+      <div className="flex items-start justify-between gap-2 mb-3 px-4 pt-4">
+        <div>
+          <h2 className="text-lg font-bold text-gray-900 leading-tight">{place.name}</h2>
+          {place.address&&<p className="text-sm text-gray-500 mt-0.5">{place.address}</p>}
+          <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1"><MapPin className="w-3 h-3"/>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</p>
+        </div>
+        <button onClick={()=>{setPlace(null);setSheet(false);pinRef.current?.remove();setQ("");}} className="p-1.5 rounded-full hover:bg-gray-100"><X className="w-4 h-4 text-gray-500"/></button>
+      </div>
+      <div className="grid grid-cols-4 gap-2 px-4 pb-4 border-b border-gray-100">
+        <button onClick={()=>{setDirTo(place.name);goTab("routes");}} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Navigation className="w-4 h-4"/>Directions</button>
+        <button onClick={()=>toggleSave(place)} className={"flex flex-col items-center gap-1 p-3 rounded-xl border text-xs font-medium transition-all "+(isSaved(place)?"bg-red-50 text-red-600 border-red-200":"bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100")}><Heart className={"w-4 h-4 "+(isSaved(place)?"fill-current":"")}/>{isSaved(place)?"Saved":"Save"}</button>
+        <button onClick={()=>sharePlace(place)} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-100"><Share2 className="w-4 h-4"/>{copied==="link"?"Copied!":"Share"}</button>
+        <button onClick={()=>copyCoords(place)} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-100"><Copy className="w-4 h-4"/>{copied==="coords"?"Copied!":"Copy"}</button>
+      </div>
+      <div className="px-4 py-3">
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Nearby</p>
+        <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">
+          {CATS.slice(0,8).map(cat=>(
+            <button key={cat.key} onClick={()=>fetchNearby(cat.key)} className={"flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs whitespace-nowrap border shrink-0 transition-all "+(nearbyCat===cat.key?"text-white border-transparent":"bg-white text-gray-600 border-gray-200 hover:border-blue-300")} style={nearbyCat===cat.key?{background:cat.color}:{}}>
+              <span>{cat.emoji}</span>{cat.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  ):null;
+
+  /* Nearby list */
+  const NearbyPanel=()=>{
+    const cat=CATS.find(c=>c.key===nearbyCat);
+    return (
+      <div>
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100 sticky top-0 bg-white z-10">
+          <button onClick={()=>{setNearbyList([]);setNearbyCat("");setSheet(!!place);}} className="p-1 text-blue-600"><ArrowLeft className="w-4 h-4"/></button>
+          <span className="text-sm font-semibold" style={{color:cat?.color}}>{cat?.emoji} {cat?.label} Nearby</span>
+          {!loadNearby&&<span className="ml-auto text-xs text-gray-400">{nearbyList.length} found</span>}
+        </div>
+        {loadNearby?(
+          <div className="flex items-center justify-center py-12 gap-2 text-gray-400 text-sm"><Loader2 className="w-5 h-5 animate-spin"/>Finding places...</div>
+        ):nearbyList.length===0?(
+          <div className="text-center py-12 text-sm text-gray-400"><MapPin className="w-8 h-8 mx-auto mb-2 text-gray-300"/>No places found nearby</div>
+        ):(
+          <div className="overflow-y-auto" style={{maxHeight:"calc(80dvh - 60px)"}}>
+            {nearbyList.map(p=>(
+              <button key={p.id} onClick={()=>selectPlace(p)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left border-b border-gray-50 transition-colors">
+                <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-lg" style={{background:(cat?.color||"#888")+"20"}}>{cat?.emoji}</div>
+                <div className="min-w-0"><div className="text-sm font-medium text-gray-800 truncate">{p.name}</div>{p.address&&<div className="text-xs text-gray-500 truncate">{p.address}</div>}</div>
+                <Navigation className="w-4 h-4 text-gray-300 shrink-0 ml-auto"/>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  /* Directions panel */
+  const DirectionsPanel=()=>(
+    <div className="p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 mb-4"><Navigation className="w-4 h-4" style={{color:RED}}/>Directions</div>
+      <div className="space-y-2 mb-3">
+        <div className="relative"><div className="absolute left-3 inset-y-0 flex items-center"><div className="w-2.5 h-2.5 rounded-full bg-blue-500"/></div><input value={dirFrom} onChange={e=>setDirFrom(e.target.value)} placeholder="Starting point" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/></div>
+        <div className="relative"><div className="absolute left-3 inset-y-0 flex items-center"><MapPin className="w-3.5 h-3.5" style={{color:RED}}/></div><input value={dirTo} onChange={e=>setDirTo(e.target.value)} placeholder="Destination" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/></div>
+      </div>
+      <div className="flex gap-1.5 mb-4">
+        {(["driving","walking","cycling"] as DirMode[]).map(m=>(
+          <button key={m} onClick={()=>setDirMode(m)} className={"flex-1 py-2 rounded-lg text-xs font-medium border capitalize transition-all "+(dirMode===m?"text-white border-transparent":"text-gray-600 border-gray-200 hover:border-blue-300")} style={dirMode===m?{background:RED}:{}}>
+            {m==="driving"?"🚗":m==="walking"?"🚶":"🚲"} {m}
+          </button>
+        ))}
+      </div>
+      <button onClick={getDirections} disabled={loadDir} className="w-full py-2.5 text-white rounded-lg text-sm font-semibold disabled:opacity-60 flex items-center justify-center gap-2" style={{background:RED}}>
+        {loadDir?<><Loader2 className="w-4 h-4 animate-spin"/>Calculating...</>:"Get Directions"}
+      </button>
+      {dirRes&&(
+        <div className="mt-4 rounded-xl p-4 border" style={{background:"#FFF3F3",borderColor:"#FFCDD2"}}>
+          <div className="text-base font-bold mb-1" style={{color:RED}}>{dirRes.km} km · {dirRes.time}</div>
+          <div className="text-xs text-gray-500 mb-3">Via OSRM · No real-time traffic</div>
+          {dirRes.steps.length>0&&<div className="space-y-2 overflow-y-auto max-h-48">{dirRes.steps.slice(0,12).map((s,i)=>(
+            <div key={i} className="flex items-start gap-2 text-xs text-gray-700">
+              <span className="shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold" style={{background:RED}}>{i+1}</span>{s}
             </div>
-            {/* Category chips */}
-            <div className="flex gap-1.5 mt-2 overflow-x-auto pb-1 scrollbar-hide">
-              {CATS.map(cat=>(
-                <button key={cat.key} onClick={()=>fetchNearby(cat.key)}
-                  className={"flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-all shrink-0 " + (nearbyCat===cat.key ? "text-white border-transparent" : "bg-white text-gray-600 border-gray-200 hover:border-blue-300")}
-                  style={nearbyCat===cat.key ? {background:cat.color,borderColor:cat.color} : {}}>
-                  <cat.Icon className="w-3 h-3"/>{cat.label}
+          ))}</div>}
+        </div>
+      )}
+    </div>
+  );
+
+  /* GPS panel */
+  const GPSPanel=()=>(
+    <div className="p-4 space-y-4">
+      <div className="flex items-center gap-2 font-semibold text-gray-800"><Crosshair className="w-4 h-4" style={{color:RED}}/>GPS Tracker</div>
+      {gps&&(
+        <div className="rounded-xl p-3 text-xs grid grid-cols-2 gap-2" style={{background:"#FFF3F3"}}>
+          <div><span className="text-gray-500">Latitude</span><div className="font-mono font-bold text-gray-800">{gps.lat.toFixed(6)}</div></div>
+          <div><span className="text-gray-500">Longitude</span><div className="font-mono font-bold text-gray-800">{gps.lng.toFixed(6)}</div></div>
+          <div><span className="text-gray-500">Accuracy</span><div className="font-semibold text-gray-800">{gps.accuracy.toFixed(0)}m</div></div>
+          {gps.speed!==null&&<div><span className="text-gray-500">Speed</span><div className="font-semibold text-gray-800">{(gps.speed*3.6).toFixed(1)} km/h</div></div>}
+          {gps.heading!==null&&<div><span className="text-gray-500">Heading</span><div className="font-semibold text-gray-800">{gps.heading.toFixed(0)}°</div></div>}
+          {gps.alt!==null&&<div><span className="text-gray-500">Altitude</span><div className="font-semibold text-gray-800">{gps.alt.toFixed(0)}m</div></div>}
+        </div>
+      )}
+      {!gps&&!tracking&&<p className="text-sm text-gray-400">Enable tracking to see GPS data</p>}
+      <button onClick={toggleTracking} className={"w-full py-3 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 "+(tracking?"bg-green-600":"bg-blue-600")}>
+        {tracking?<><Loader2 className="w-4 h-4 animate-spin"/>Live Tracking ON — Stop</>:<><LocateFixed className="w-4 h-4"/>Start Live GPS Tracking</>}
+      </button>
+      <p className="text-xs text-gray-400">Note: Continuous background tracking may not work reliably when the browser is backgrounded.</p>
+      {trackHistory.length>0&&(
+        <div className="rounded-xl bg-gray-50 p-3">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-gray-700">Route History ({trackHistory.length} pts)</span>
+            <div className="flex gap-2">
+              <button onClick={exportGPX} className="text-xs text-blue-600 hover:underline flex items-center gap-1"><Route className="w-3 h-3"/>GPX</button>
+              <button onClick={()=>{histRef.current=[];setTrackHistory([]);saveLS(LS.history,[]);const m=mapInst.current;if(m&&m.isStyleLoaded()){if(m.getLayer("track-hist"))m.removeLayer("track-hist");if(m.getSource("track-hist"))m.removeSource("track-hist");}}} className="text-xs text-red-500 hover:underline flex items-center gap-1"><Trash2 className="w-3 h-3"/>Clear</button>
+            </div>
+          </div>
+          <div className="text-xs text-gray-500">Track shown in red on the map</div>
+        </div>
+      )}
+    </div>
+  );
+
+  /* Geofence panel */
+  const GeofencePanel=()=>(
+    <div className="p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 font-semibold text-gray-800"><Shield className="w-4 h-4" style={{color:RED}}/>Geofences</div>
+        <button onClick={()=>{setAddingGf(true);setSheet(false);}} className="text-xs px-3 py-1.5 rounded-full text-white" style={{background:RED}}>+ Tap map</button>
+      </div>
+      {addingGf&&<p className="text-xs text-blue-600 bg-blue-50 rounded-lg px-3 py-2">Tap on the map to place a geofence center…</p>}
+      {newGfCenter&&(
+        <div className="rounded-xl bg-gray-50 border border-gray-200 p-3 space-y-2">
+          <p className="text-xs font-semibold text-gray-700">New Geofence at {newGfCenter.lat.toFixed(4)}, {newGfCenter.lng.toFixed(4)}</p>
+          <input value={newGfName} onChange={e=>setNewGfName(e.target.value)} placeholder="Zone name (e.g. Home)" className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+          <div className="flex items-center gap-2 text-xs text-gray-600">
+            <span>Radius:</span>
+            <input type="range" min="100" max="5000" step="100" value={newGfRadius} onChange={e=>setNewGfRadius(+e.target.value)} className="flex-1"/>
+            <span className="font-mono">{newGfRadius}m</span>
+          </div>
+          <div className="flex gap-2">
+            {(["safe","alert"] as const).map(t=>(
+              <button key={t} onClick={()=>setNewGfType(t)} className={"flex-1 py-1.5 rounded-lg text-xs font-medium border capitalize "+( newGfType===t?"text-white border-transparent":"text-gray-600 border-gray-200")} style={newGfType===t?{background:t==="safe"?"#2E7D32":RED}:{}}>
+                {t==="safe"?"✅ Safe":"⚠️ Alert"} zone
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <button onClick={saveNewGf} className="flex-1 py-2 rounded-lg text-xs font-semibold text-white" style={{background:"#2E7D32"}}>Save Zone</button>
+            <button onClick={()=>setNewGfCenter(null)} className="px-4 py-2 rounded-lg text-xs text-gray-600 border border-gray-200">Cancel</button>
+          </div>
+        </div>
+      )}
+      {geofences.length===0&&!newGfCenter&&<p className="text-sm text-gray-400">No geofences. Tap "Tap map" then click to place one.</p>}
+      {geofences.map(gf=>(
+        <div key={gf.id} className="flex items-center gap-3 p-3 rounded-xl border" style={{borderColor:gf.type==="safe"?"#C8E6C9":"#FFCDD2",background:gf.type==="safe"?"#F1F8E9":"#FFF3F3"}}>
+          <div className="text-lg">{gf.type==="safe"?"✅":"⚠️"}</div>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-semibold text-gray-800">{gf.name}</div>
+            <div className="text-xs text-gray-500">{gf.radius}m radius · {gf.type}</div>
+          </div>
+          <button onClick={()=>deleteGf(gf.id)} className="p-1.5 text-gray-400 hover:text-red-500"><Trash2 className="w-4 h-4"/></button>
+        </div>
+      ))}
+    </div>
+  );
+
+  /* SOS panel */
+  const SOSPanel=()=>(
+    <div className="p-4 space-y-4">
+      <div className="text-center">
+        <div className="text-4xl mb-2">🆘</div>
+        <h3 className="text-xl font-bold" style={{color:RED}}>Emergency SOS</h3>
+        <p className="text-sm text-gray-500 mt-1">Share your coordinates with emergency contacts</p>
+      </div>
+      {!gps&&<div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0"/>Enable GPS tracking first for accurate location</div>}
+      {gps&&(
+        <div className="bg-gray-50 rounded-xl p-3 text-xs font-mono text-gray-700">
+          📍 {gps.lat.toFixed(6)}, {gps.lng.toFixed(6)}
+          {gps.accuracy&&<span className="text-gray-400 ml-2">(±{gps.accuracy.toFixed(0)}m)</span>}
+        </div>
+      )}
+      {sosConfirm?(
+        <div className="space-y-2">
+          <p className="text-sm text-center text-gray-700 font-medium">Confirm: Share your location as SOS?</p>
+          <div className="flex gap-2">
+            <button onClick={sendSOS} className="flex-1 py-3 rounded-xl text-white font-bold text-sm" style={{background:RED}}>Yes, Send SOS</button>
+            <button onClick={()=>setSosConfirm(false)} className="flex-1 py-3 rounded-xl border border-gray-300 text-gray-700 font-medium text-sm">Cancel</button>
+          </div>
+          {copied==="sos"&&<p className="text-xs text-center text-green-600">SOS message copied to clipboard!</p>}
+        </div>
+      ):(
+        <button onClick={()=>{if(!gps)locateOnce();setSosConfirm(true);}} className="w-full py-4 rounded-xl text-white text-lg font-bold flex items-center justify-center gap-3 shadow-lg" style={{background:RED}}>
+          <AlertTriangle className="w-6 h-6"/>SEND SOS
+        </button>
+      )}
+      <p className="text-xs text-gray-400 text-center">This shares your coordinates via your device's sharing feature. SHOLOK does not automatically contact emergency services.</p>
+    </div>
+  );
+
+  /* Home panel */
+  const HomePanel=()=>(
+    <div>
+      {recent.length>0&&(
+        <div className="p-4 border-b border-gray-100">
+          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Recent</div>
+          {recent.slice(0,5).map(p=>(
+            <button key={p.id} onClick={()=>selectPlace(p)} className="w-full flex items-center gap-3 py-2.5 px-2 -mx-2 hover:bg-gray-50 rounded-xl text-left transition-colors">
+              <Clock className="w-4 h-4 text-gray-400 shrink-0"/>
+              <div className="min-w-0"><div className="text-sm text-gray-800 truncate">{p.name}</div>{p.address&&<div className="text-xs text-gray-500 truncate">{p.address}</div>}</div>
+            </button>
+          ))}
+        </div>
+      )}
+      {saved.length>0&&(
+        <div className="p-4">
+          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Saved Places</div>
+          {saved.map(p=>(
+            <div key={p.id} className="flex items-center gap-3 py-2.5">
+              <button onClick={()=>selectPlace(p)} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+                <Heart className="w-4 h-4 text-red-400 fill-current shrink-0"/>
+                <div className="min-w-0"><div className="text-sm text-gray-800 truncate">{p.name}</div>{p.address&&<div className="text-xs text-gray-500 truncate">{p.address}</div>}</div>
+              </button>
+              <button onClick={()=>toggleSave(p)} className="p-1 text-gray-300 hover:text-red-400"><X className="w-3.5 h-3.5"/></button>
+            </div>
+          ))}
+        </div>
+      )}
+      {recent.length===0&&saved.length===0&&(
+        <div className="p-8 text-center text-gray-400">
+          <MapPin className="w-10 h-10 mx-auto mb-3 text-gray-200"/>
+          <div className="text-sm font-medium text-gray-500">Explore Bangladesh</div>
+          <div className="text-xs mt-1">Search places or tap the map</div>
+        </div>
+      )}
+      <div className="px-4 pb-4">
+        <div className="rounded-xl p-3 text-xs" style={{background:"#FFF3F3"}}>
+          <span className="font-semibold" style={{color:RED}}>Map info: </span>
+          <span className="text-gray-600">MapLibre GL + OpenFreeMap · Photon geocoder · OSRM routing · All free</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  /* Category grid for Nearby tab */
+  const CategoryGrid=()=>(
+    <div className="p-4">
+      <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Find Nearby</div>
+      <div className="grid grid-cols-3 gap-2">
+        {CATS.map(cat=>(
+          <button key={cat.key} onClick={()=>{fetchNearby(cat.key);}} className={"flex flex-col items-center gap-1.5 p-3 rounded-xl border text-center transition-all "+(nearbyCat===cat.key?"text-white border-transparent":"bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50")} style={nearbyCat===cat.key?{background:cat.color}:{}}>
+            <span className="text-2xl leading-none">{cat.emoji}</span>
+            <span className="text-xs font-medium leading-tight" style={nearbyCat===cat.key?{color:"white"}:{color:"#374151"}}>{cat.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  /* Tools tab */
+  const ToolsMenu=()=>{
+    const [toolSub, setToolSub]=useState<"gps"|"gf"|"sos"|"">("");
+    return (
+      <div>
+        {!toolSub&&(
+          <div className="p-4 space-y-2">
+            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Tools & Safety</div>
+            {[
+              {key:"gps",icon:"📡",label:"GPS Tracker",sub:"Live tracking, speed, accuracy"},
+              {key:"gf",icon:"🔵",label:"Geofencing",sub:"Create zone alerts"},
+              {key:"sos",icon:"🆘",label:"Emergency SOS",sub:"Share location with contacts"},
+            ].map(t=>(
+              <button key={t.key} onClick={()=>setToolSub(t.key as any)} className="w-full flex items-center gap-4 p-4 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-left transition-colors">
+                <span className="text-2xl">{t.icon}</span>
+                <div><div className="text-sm font-semibold text-gray-800">{t.label}</div><div className="text-xs text-gray-500">{t.sub}</div></div>
+                <ChevronDown className="w-4 h-4 text-gray-400 ml-auto rotate-[-90deg]"/>
+              </button>
+            ))}
+          </div>
+        )}
+        {toolSub==="gps"&&<div><button onClick={()=>setToolSub("")} className="flex items-center gap-2 px-4 pt-3 text-blue-600 text-sm"><ArrowLeft className="w-4 h-4"/>Back</button><GPSPanel/></div>}
+        {toolSub==="gf"&&<div><button onClick={()=>setToolSub("")} className="flex items-center gap-2 px-4 pt-3 text-blue-600 text-sm"><ArrowLeft className="w-4 h-4"/>Back</button><GeofencePanel/></div>}
+        {toolSub==="sos"&&<div><button onClick={()=>setToolSub("")} className="flex items-center gap-2 px-4 pt-3 text-blue-600 text-sm"><ArrowLeft className="w-4 h-4"/>Back</button><SOSPanel/></div>}
+      </div>
+    );
+  };
+
+  /* ── Sheet content router ────────────────────── */
+  const sheetContent=()=>{
+    if (nearbyCat&&nearbyList.length>0||loadNearby) return <NearbyPanel/>;
+    if (place&&tab==="map") return <PlaceCard/>;
+    if (tab==="search") return (
+      <div>
+        <div className="px-4 pt-4 pb-3 sticky top-0 bg-white z-10 border-b border-gray-100">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"/>
+            {loadSug&&<Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"/>}
+            <input autoFocus value={q} onChange={e=>onSearch(e.target.value)} placeholder="Search places..." className="w-full pl-9 pr-8 py-2.5 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
+            {q&&<button onClick={()=>{setQ("");setSugs([]);}} className="absolute right-3 top-1/2 -translate-y-1/2"><X className="w-4 h-4 text-gray-400"/></button>}
+          </div>
+        </div>
+        <div>
+          {sugs.map((s,i)=>(
+            <button key={i} onClick={()=>selectPlace(s)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left border-b border-gray-50">
+              <MapPin className="w-4 h-4 text-gray-400 shrink-0"/>
+              <div className="min-w-0"><div className="text-sm font-medium text-gray-800 truncate">{s.name}</div>{s.address&&<div className="text-xs text-gray-500 truncate">{s.address}</div>}</div>
+            </button>
+          ))}
+          {!sugs.length&&!loadSug&&q&&<div className="text-center py-8 text-sm text-gray-400">No results for "{q}"</div>}
+          {!q&&<HomePanel/>}
+        </div>
+      </div>
+    );
+    if (tab==="nearby") return (
+      <div>
+        {nearbyCat?<NearbyPanel/>:<div><div className="px-4 py-3 border-b border-gray-100 font-semibold text-gray-800 text-sm">🔍 Find Nearby</div><CategoryGrid/></div>}
+      </div>
+    );
+    if (tab==="routes") return (
+      <div>
+        <div className="px-4 py-3 border-b border-gray-100 font-semibold text-gray-800 text-sm flex items-center gap-2"><Route className="w-4 h-4" style={{color:RED}}/>Directions</div>
+        <DirectionsPanel/>
+      </div>
+    );
+    if (tab==="tools") return <ToolsMenu/>;
+    return <HomePanel/>;
+  };
+
+  /* ── Desktop sidebar content ────────────────── */
+  const DesktopSidebar=()=>(
+    <div className="flex flex-col h-full">
+      <div className="p-3 border-b border-gray-100 shrink-0">
+        <div className="relative">
+          {loadSug?<Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"/>:<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500"/>}
+          <input value={q} onChange={e=>onSearch(e.target.value)} placeholder="Search Sholok Maps" className="w-full pl-9 pr-9 py-2.5 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:bg-white transition-all" style={{"--tw-ring-color":RED} as any}/>
+          {q&&<button onClick={()=>{setQ("");setSugs([]);setPlace(null);pinRef.current?.remove();setNearbyList([]);setNearbyCat([]);}} className="absolute right-3 top-1/2 -translate-y-1/2"><X className="w-4 h-4 text-gray-400"/></button>}
+          {sugs.length>0&&(
+            <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden">
+              {sugs.map((s,i)=>(
+                <button key={i} onClick={()=>selectPlace(s)} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-gray-50 text-left transition-colors">
+                  <MapPin className="w-4 h-4 text-gray-400 mt-0.5 shrink-0"/>
+                  <div><div className="text-sm font-medium text-gray-800">{s.name}</div>{s.address&&<div className="text-xs text-gray-500">{s.address}</div>}</div>
                 </button>
               ))}
             </div>
-          </div>
+          )}
+        </div>
+        <div className="flex gap-1.5 mt-2 overflow-x-auto pb-1 scrollbar-hide">
+          {CATS.map(cat=>(
+            <button key={cat.key} onClick={()=>fetchNearby(cat.key)} className={"flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border shrink-0 transition-all "+(nearbyCat===cat.key?"text-white border-transparent":"bg-white text-gray-600 border-gray-200 hover:border-gray-300")} style={nearbyCat===cat.key?{background:cat.color}:{}}>
+              {cat.emoji} {cat.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex border-b border-gray-100 shrink-0">
+        {[{key:"search",label:"Search"},{key:"nearby",label:"Nearby"},{key:"routes",label:"Routes"},{key:"tools",label:"Tools"}].map(t=>(
+          <button key={t.key} onClick={()=>setTab(t.key as TabKey)} className={"flex-1 py-2.5 text-xs font-medium border-b-2 transition-colors "+(tab===t.key?"border-current":"border-transparent text-gray-500 hover:text-gray-700")} style={tab===t.key?{color:RED,borderColor:RED}:{}}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        {nearbyCat&&(loadNearby||nearbyList.length>0)?<NearbyPanel/>:place&&tab!=="nearby"?<PlaceCard/>:
+          tab==="routes"?<DirectionsPanel/>:
+          tab==="nearby"?<CategoryGrid/>:
+          tab==="tools"?<ToolsMenu/>:
+          <HomePanel/>
+        }
+      </div>
+    </div>
+  );
 
-          {/* Body */}
-          <div className="flex-1 overflow-y-auto">
-            {/* Place details */}
-            {view==="place"&&place&&(
-              <div>
-                <button onClick={()=>{setView("home");setPlace(null);pinRef.current?.remove();setQ("");}} className="flex items-center gap-2 px-4 py-3 text-sm text-blue-600 hover:bg-gray-50 w-full text-left border-b border-gray-100">
-                  <ArrowLeft className="w-4 h-4"/>Back
-                </button>
-                <div className="p-4">
-                  <div className="flex items-start justify-between gap-2 mb-1">
-                    <h2 className="text-xl font-semibold text-gray-900 leading-tight">{place.name}</h2>
-                    {place.category&&<span className="text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded-full shrink-0 capitalize">{place.category}</span>}
-                  </div>
-                  {place.address&&<p className="text-sm text-gray-500 mb-1">{place.address}</p>}
-                  <p className="text-xs text-gray-400 mb-4 flex items-center gap-1"><MapPin className="w-3 h-3"/>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</p>
-                  <div className="grid grid-cols-3 gap-2 mb-5">
-                    <button onClick={()=>{setDirTo(place.name);setView("dir");}} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium hover:bg-blue-100"><Navigation className="w-4 h-4"/>Directions</button>
-                    <button onClick={()=>toggleSave(place)} className={"flex flex-col items-center gap-1 p-3 rounded-xl border text-xs font-medium transition-all " + (isSaved(place) ? "bg-red-50 border-red-200 text-red-600" : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100")}><Heart className={"w-4 h-4 " + (isSaved(place)?"fill-current":"")}/>{isSaved(place)?"Saved":"Save"}</button>
-                    <button onClick={()=>sharePlace(place)} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-100"><Share2 className="w-4 h-4"/>Share</button>
-                  </div>
-                  <div className="rounded-xl bg-gray-50 border border-gray-100 p-3 text-xs text-gray-600 mb-4">
-                    <div className="font-semibold text-gray-700 mb-2">Location Details</div>
-                    <div>Lat: {place.lat.toFixed(6)} · Lng: {place.lng.toFixed(6)}</div>
-                    {place.category&&<div className="capitalize mt-1">Type: {place.category}</div>}
-                  </div>
-                  <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Nearby</div>
-                  <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">
-                    {CATS.slice(0,6).map(cat=>(
-                      <button key={cat.key} onClick={()=>fetchNearby(cat.key)} className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs whitespace-nowrap border border-gray-200 hover:border-blue-300 text-gray-600 shrink-0">
-                        <cat.Icon className="w-3 h-3"/>{cat.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
+  /* ── Main render ─────────────────────────────── */
+  return (
+    <div className="flex flex-col overflow-hidden" style={{height:"100dvh"}}>
+      <Header/>
 
-            {/* Nearby */}
-            {view==="nearby"&&(
-              <div>
-                <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
-                  <button onClick={()=>{setView(place?"place":"home");setNearbyList([]);setNearbyCat("");nearPins.current.forEach(m=>m.remove());nearPins.current=[];}} className="text-blue-600 p-1"><ArrowLeft className="w-4 h-4"/></button>
-                  <span className="text-sm font-medium" style={{color:catDef?.color}}>{catDef?.label} Nearby</span>
-                </div>
-                {loadNearby ? (
-                  <div className="flex items-center justify-center py-12 gap-2 text-gray-400 text-sm"><Loader2 className="w-5 h-5 animate-spin"/>Finding places...</div>
-                ) : nearbyList.length===0 ? (
-                  <div className="text-center py-10 text-sm text-gray-400">No places found nearby</div>
-                ) : (
-                  <>
-                    <div className="px-4 py-2 text-xs text-gray-500 border-b">{nearbyList.length} places within 2km</div>
-                    {nearbyList.map(p=>(
-                      <button key={p.id} onClick={()=>selectPlace(p)} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-gray-50 text-left transition-colors border-b border-gray-50">
-                        <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5" style={{background:(catDef?.color||"#888")+"20"}}>
-                          {catDef&&<catDef.Icon className="w-4 h-4" style={{color:catDef.color}}/>}
-                        </div>
-                        <div><div className="text-sm font-medium text-gray-800">{p.name}</div>{p.address&&<div className="text-xs text-gray-500">{p.address}</div>}</div>
-                      </button>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
+      {/* Geofence alert banner */}
+      {gfAlert&&(
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2 rounded-full text-white text-sm shadow-lg" style={{background:"#F57F17"}}>
+          <Bell className="w-4 h-4"/>{gfAlert}
+          <button onClick={()=>setGfAlert(null)} className="ml-1"><X className="w-3.5 h-3.5"/></button>
+        </div>
+      )}
 
-            {/* Directions */}
-            {view==="dir"&&(
-              <div className="p-4">
-                <button onClick={()=>setView(place?"place":"home")} className="flex items-center gap-2 text-blue-600 text-sm mb-4"><ArrowLeft className="w-4 h-4"/>Back</button>
-                <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 mb-4"><Navigation className="w-4 h-4 text-blue-600"/>Directions</div>
-                <div className="space-y-2 mb-3">
-                  <div className="relative"><div className="absolute left-3 inset-y-0 flex items-center"><div className="w-2.5 h-2.5 rounded-full bg-blue-500"/></div><input value={dirFrom} onChange={e=>setDirFrom(e.target.value)} placeholder="Starting point" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/></div>
-                  <div className="relative"><div className="absolute left-3 inset-y-0 flex items-center"><MapPin className="w-3.5 h-3.5 text-red-500"/></div><input value={dirTo} onChange={e=>setDirTo(e.target.value)} placeholder="Destination" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/></div>
-                </div>
-                <div className="flex gap-1.5 mb-4">
-                  {(["driving","walking","cycling"] as const).map(m=>(
-                    <button key={m} onClick={()=>setDirMode(m)} className={"flex-1 py-2 rounded-lg text-xs font-medium border capitalize transition-all " + (dirMode===m ? "bg-blue-600 text-white border-blue-600" : "text-gray-600 border-gray-200 hover:border-blue-300")}>{m==="driving"?"🚗 ":m==="walking"?"🚶 ":"🚲 "}{m}</button>
-                  ))}
-                </div>
-                <button onClick={getDir} disabled={loadDir} className="w-full py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2">
-                  {loadDir?<><Loader2 className="w-4 h-4 animate-spin"/>Calculating...</>:"Get Directions"}
-                </button>
-                {dirRes&&(
-                  <div className="mt-4 rounded-xl bg-blue-50 border border-blue-100 p-4">
-                    <div className="text-base font-bold text-blue-800 mb-1">{dirRes.km} km · {dirRes.time}</div>
-                    <div className="text-xs text-blue-500 mb-3">Via OSRM · No real-time traffic</div>
-                    {dirRes.steps.length>0&&<div className="space-y-2">{dirRes.steps.slice(0,10).map((s,i)=>(
-                      <div key={i} className="flex items-start gap-2 text-xs text-blue-700">
-                        <span className="shrink-0 w-5 h-5 bg-blue-200 rounded-full flex items-center justify-center text-[10px] font-bold">{i+1}</span>{s}
-                      </div>
-                    ))}</div>}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Home */}
-            {view==="home"&&(
-              <div className="divide-y divide-gray-100">
-                {!mlReady&&<div className="flex items-center justify-center py-6 gap-2 text-gray-400 text-sm"><Loader2 className="w-4 h-4 animate-spin"/>Loading map...</div>}
-                {recent.length>0&&(
-                  <div className="p-4">
-                    <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Recent</div>
-                    {recent.slice(0,5).map(p=>(
-                      <button key={p.id} onClick={()=>selectPlace(p)} className="w-full flex items-center gap-3 py-2.5 text-left hover:bg-gray-50 rounded-lg px-2 -mx-2">
-                        <Clock className="w-4 h-4 text-gray-400 shrink-0"/>
-                        <div><div className="text-sm text-gray-800">{p.name}</div>{p.address&&<div className="text-xs text-gray-500 truncate max-w-xs">{p.address}</div>}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {saved.length>0&&(
-                  <div className="p-4">
-                    <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Saved Places</div>
-                    {saved.map(p=>(
-                      <button key={p.id} onClick={()=>selectPlace(p)} className="w-full flex items-center gap-3 py-2.5 text-left hover:bg-gray-50 rounded-lg px-2 -mx-2 group">
-                        <Heart className="w-4 h-4 text-red-400 shrink-0 fill-current"/>
-                        <div className="flex-1 min-w-0"><div className="text-sm text-gray-800 truncate">{p.name}</div>{p.address&&<div className="text-xs text-gray-500 truncate">{p.address}</div>}</div>
-                        <button onClick={e=>{e.stopPropagation();toggleSave(p);}} className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-red-500 p-1"><X className="w-3.5 h-3.5"/></button>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {mlReady&&recent.length===0&&saved.length===0&&(
-                  <div className="p-8 text-center text-gray-400">
-                    <MapPin className="w-10 h-10 mx-auto mb-3 text-gray-300"/>
-                    <div className="text-sm font-medium text-gray-500">Explore Bangladesh</div>
-                    <div className="text-xs mt-1">Search places or tap the map</div>
-                  </div>
-                )}
-                <div className="p-4">
-                  <div className="rounded-xl bg-amber-50 border border-amber-100 p-3 text-xs text-amber-700">
-                    <span className="font-semibold">Map info: </span>
-                    MapLibre GL JS + OpenStreetMap · Photon geocoder · OSRM routing · All free, no Google API key required.
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+      <div className="flex flex-1 overflow-hidden">
+        {/* ── Desktop sidebar ── */}
+        <aside className="hidden md:flex flex-col w-[380px] bg-white border-r border-gray-200 shadow-lg z-20 overflow-hidden shrink-0">
+          <DesktopSidebar/>
         </aside>
 
-        {/* Map area */}
-        <div className="flex-1 relative min-w-0">
+        {/* ── Map area (always full on mobile) ── */}
+        <div className="flex-1 relative overflow-hidden">
+          {/* Loading overlay */}
           {!mlReady&&(
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-50 z-10">
+            <div className="absolute inset-0 flex items-center justify-center bg-gray-50 z-20">
               <div className="text-center text-gray-500">
-                <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-blue-500"/>
-                <div className="text-sm">Loading map...</div>
+                <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" style={{color:RED}}/>
+                <div className="text-sm">Loading Sholok Maps…</div>
               </div>
             </div>
           )}
+
+          {/* Map canvas */}
           <div ref={mapDiv} style={{width:"100%",height:"100%"}}/>
-          {/* Mobile toggle */}
-          <button onClick={()=>setSidebarOpen(v=>!v)} className="absolute top-3 left-3 z-10 md:hidden w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center border border-gray-200">
-            {sidebarOpen?<X className="w-5 h-5 text-gray-700"/>:<Menu className="w-5 h-5 text-gray-700"/>}
-          </button>
-          {/* Controls */}
-          <div className="absolute bottom-14 right-3 flex flex-col gap-2 z-10">
-            <button onClick={locate} className="w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center hover:bg-gray-50 border border-gray-200">
-              {locating?<Loader2 className="w-5 h-5 text-blue-600 animate-spin"/>:<LocateFixed className="w-5 h-5 text-gray-600"/>}
+
+          {/* Mobile: floating top search */}
+          <div className="md:hidden absolute top-2 left-2 right-2 z-20 flex items-center gap-2">
+            <div className="flex-1 relative">
+              {loadSug?<Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"/>:<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500"/>}
+              <input value={q} onChange={e=>{onSearch(e.target.value);goTab("search");}} onFocus={()=>goTab("search")}
+                placeholder="Search Sholok Maps"
+                className="w-full pl-9 pr-8 py-2.5 bg-white rounded-full text-sm focus:outline-none shadow-lg border border-gray-200"/>
+              {q&&<button onClick={()=>{setQ("");setSugs([]);}} className="absolute right-3 top-1/2 -translate-y-1/2"><X className="w-4 h-4 text-gray-400"/></button>}
+            </div>
+          </div>
+
+          {/* Mobile: GPS indicator banner */}
+          {tracking&&gps&&(
+            <div className="md:hidden absolute top-14 left-2 right-2 z-20 flex items-center gap-2 px-3 py-2 rounded-xl text-white text-xs" style={{background:"rgba(21,101,192,0.9)"}}>
+              <Crosshair className="w-3.5 h-3.5 text-blue-200 shrink-0 animate-pulse"/>
+              <span className="font-mono">{gps.lat.toFixed(4)}, {gps.lng.toFixed(4)}</span>
+              {gps.speed!==null&&<span className="ml-auto">{(gps.speed*3.6).toFixed(0)} km/h</span>}
+            </div>
+          )}
+
+          {/* Adding geofence overlay */}
+          {addingGf&&(
+            <div className="md:hidden absolute top-16 left-2 right-2 z-20 flex items-center gap-2 px-3 py-2 rounded-xl text-white text-xs" style={{background:"rgba(229,57,53,0.9)"}}>
+              <Shield className="w-3.5 h-3.5 shrink-0"/>Tap on the map to place your geofence center
+              <button onClick={()=>setAddingGf(false)} className="ml-auto"><X className="w-4 h-4"/></button>
+            </div>
+          )}
+
+          {/* FABs */}
+          <div className="absolute right-3 z-10 flex flex-col gap-2" style={{bottom:"calc(56px + 64px)"}}>
+            <button onClick={locateOnce} className="w-11 h-11 bg-white rounded-full shadow-lg flex items-center justify-center hover:bg-gray-50 border border-gray-200">
+              <LocateFixed className="w-5 h-5 text-gray-600"/>
             </button>
             <div className="relative">
-              <button onClick={()=>setLayerMenu(v=>!v)} className="w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center hover:bg-gray-50 border border-gray-200">
+              <button onClick={()=>setLayerMenu(v=>!v)} className="w-11 h-11 bg-white rounded-full shadow-lg flex items-center justify-center hover:bg-gray-50 border border-gray-200">
                 <Layers className="w-5 h-5 text-gray-600"/>
               </button>
               {layerMenu&&(
-                <div className="absolute right-12 bottom-0 bg-white rounded-xl shadow-xl border border-gray-200 p-1.5 flex flex-col gap-0.5 min-w-[130px]">
-                  {([["street","Map"],["satellite","Satellite"],["dark","Dark"]] as const).map(([k,label])=>(
-                    <button key={k} onClick={()=>{setLayer(k);setLayerMenu(false);}} className={"px-3 py-2 rounded-lg text-xs text-left transition-colors " + (layer===k?"bg-blue-600 text-white":"hover:bg-gray-100 text-gray-700")}>{label}</button>
+                <div className="absolute right-13 bottom-0 bg-white rounded-xl shadow-xl border border-gray-200 p-1.5 flex flex-col gap-0.5 min-w-[120px]">
+                  {([["street","🗺️ Map"],["satellite","🛰️ Satellite"],["dark","🌙 Dark"]] as const).map(([k,label])=>(
+                    <button key={k} onClick={()=>{setLayer(k);setLayerMenu(false);}} className={"px-3 py-2 rounded-lg text-xs text-left transition-colors "+(layer===k?"text-white":"hover:bg-gray-100 text-gray-700")} style={layer===k?{background:RED}:{}}>{label}</button>
                   ))}
                 </div>
               )}
             </div>
           </div>
-          {/* Directions button */}
-          <button onClick={()=>{setView("dir");setSidebarOpen(true);}} className="hidden md:flex absolute bottom-5 left-1/2 -translate-x-1/2 z-10 bg-blue-600 text-white px-5 py-2.5 rounded-full shadow-lg text-sm font-medium items-center gap-2 hover:bg-blue-700">
-            <Navigation className="w-4 h-4"/>Directions
-          </button>
+
+          {/* Mobile: bottom sheet */}
+          <div className={`md:hidden absolute left-0 right-0 bg-white rounded-t-2xl shadow-2xl z-30 transition-transform duration-300 ${sheetY}`}
+            style={{bottom:"56px", maxHeight:"85dvh", overflowY:"auto"}}>
+            {/* Handle */}
+            <div className="sticky top-0 bg-white z-10 pt-2 pb-1">
+              <div className="flex justify-center">
+                <button onClick={()=>setSheetFull(v=>!v)} className="w-10 h-1 bg-gray-300 rounded-full"/>
+              </div>
+              {sheet&&tab!=="map"&&(
+                <div className="flex border-b border-gray-100 mt-2">
+                  {([["search","🔍"],["nearby","📍"],["routes","🧭"],["tools","⚙️"]] as const).map(([t,icon])=>(
+                    <button key={t} onClick={()=>goTab(t)} className={"flex-1 py-2 text-xs font-medium border-b-2 transition-colors "+(tab===t?"border-current":"border-transparent text-gray-400")} style={tab===t?{color:RED,borderColor:RED}:{}}>{icon}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {sheetContent()}
+          </div>
+
+          {/* Mobile: bottom nav */}
+          <nav className="md:hidden absolute bottom-0 left-0 right-0 h-14 bg-white border-t border-gray-200 z-40 flex items-center px-1">
+            {([
+              {key:"map",    icon:"🗺️", label:"Map"},
+              {key:"search", icon:"🔍", label:"Search"},
+              {key:"nearby", icon:"📍", label:"Nearby"},
+              {key:"routes", icon:"🧭", label:"Routes"},
+              {key:"tools",  icon:"⚙️", label:"Tools"},
+            ] as const).map(t=>(
+              <button key={t.key} onClick={()=>goTab(t.key)} className={"flex-1 flex flex-col items-center gap-0.5 py-1.5 transition-colors "+(tab===t.key?"":"text-gray-500")}>
+                <span className="text-lg leading-none">{t.icon}</span>
+                <span className="text-[10px] font-medium" style={tab===t.key?{color:RED}:{}}>{t.label}</span>
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
     </div>
