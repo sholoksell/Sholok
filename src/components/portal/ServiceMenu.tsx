@@ -47,7 +47,7 @@ const SERVICES: Service[] = [
   { icon: LineChart,  labelEn: "Knowledge",     labelBn: "জ্ঞান ইন",          category: "Information & Knowledge",   categoryBn: "তথ্য ও জ্ঞান",                path: "/qna",                     external: false },
   { icon: BookOpen,   labelEn: "Dictionary",    labelBn: "অভিধান",             category: "Information & Knowledge",   categoryBn: "তথ্য ও জ্ঞান",                path: "/dictionary",              external: false },
   // Utilities
-  { icon: MapPin,     labelEn: "Map",           labelBn: "ম্যাপস",             category: "Utilities",                 categoryBn: "ইউটিলিটি",                    path: "/maps",                    external: false },
+  { icon: MapPin,     labelEn: "Map",           labelBn: "ম্যাপস",             category: "Utilities",                 categoryBn: "ইউটিলিটি",                    path: "https://maps.google.com/maps?q=Dhaka,Bangladesh&z=7",                    external: true },
   { icon: Languages,  labelEn: "Translator",    labelBn: "ট্রান্সলেট",          category: "Utilities",                 categoryBn: "ইউটিলিটি",                    path: "/translate",               external: false },
   { icon: Cloud,      labelEn: "Weather",       labelBn: "আবহাওয়া",            category: "Utilities",                 categoryBn: "ইউটিলিটি",                    path: "/weather",                 external: false },
   { icon: Mail,       labelEn: "Mail",          labelBn: "মেইল",               category: "Utilities",                 categoryBn: "ইউটিলিটি",                    path: "/mail/",                   external: false },

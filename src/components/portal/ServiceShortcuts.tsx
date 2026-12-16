@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 const EXTERNAL_PATHS = new Set([
-  "https://shopping.sholok.com", "https://blog.sholok.com",
+  "https://shopping.sholok.com", "https://blog.sholok.com", "",
   "http://shopping.sholok.com",
   "/shopping/", "/job-portal/", "/home/admin/",
   "/webtoon/", "/mail/", "/series/", "/sports/", "/music/",
@@ -18,7 +18,7 @@ const EXTERNAL_PATHS = new Set([
 const SHORTCUTS = [
   { icon: ShoppingCart, label: "shopping",  color: "bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400",         path: "https://shopping.sholok.com" },
   { icon: Newspaper,    label: "news",      color: "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400",     path: "/news" },
-  { icon: MapPin,       label: "maps",      color: "bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400",         path: "/maps" },
+  { icon: MapPin,       label: "maps",      color: "bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400",         path: "https://maps.google.com/maps?q=Dhaka,Bangladesh&z=7" },
   { icon: Store,        label: "smartStore",color: "bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400",         path: "/smartstore" },
   { icon: Briefcase,    label: "jobPortal", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",         path: "/job-portal/" },
   { icon: Languages,    label: "translate", color: "bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400", path: "/translate" },
@@ -32,7 +32,7 @@ const ALL_SERVICES = [
   { icon: FileText,   label: "blog",        color: "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400", path: "https://blog.sholok.com" },
   { icon: ShoppingCart, label: "shopping",  color: "bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400",         path: "http://shopping.sholok.com" },
   { icon: Newspaper,  label: "news",        color: "bg-slate-100 text-slate-600 dark:bg-slate-900/30 dark:text-slate-400",     path: "/news" },
-  { icon: MapPin,     label: "maps",        color: "bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400",         path: "/maps" },
+  { icon: MapPin,     label: "maps",        color: "bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400",         path: "https://maps.google.com/maps?q=Dhaka,Bangladesh&z=7" },
   { icon: BookOpen,   label: "webtoon",     color: "bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400", path: "/webtoon/" },
   { icon: Store,      label: "smartStore",  color: "bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400",         path: "/smartstore" },
   { icon: Wallet,     label: "pay",         color: "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400",     path: "/pay" },

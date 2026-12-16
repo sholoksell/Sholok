@@ -11,7 +11,7 @@ const NavigationStrip = () => {
         { icon: FileText, label: "blog", path: "https://blog.sholok.com", external: true },
         { icon: ShoppingCart, label: "shopping", path: "/shopping/", external: true },
         { icon: Newspaper, label: "news", path: "/news" },
-        { icon: MapPin, label: "maps", path: "/maps" },
+        { icon: MapPin, label: "maps", path: 'https://maps.google.com/maps?q=Dhaka,Bangladesh&z=7', external: true },
         { icon: Languages, label: "translate", path: "/translate" },
         { icon: BookOpen, label: "webtoon", path: "/media" },
     ];
