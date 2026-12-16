@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sholok Maps</title>
+  <link rel="icon" href="https://sholok.com/favicon.ico">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.5.2/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="/maps/css/app.css">
+</head>
+<body>
+  <div id="loadingBar"></div>
+  <div id="notification" class="notification"></div>
+
+  <div id="topBar">
+    <button id="menuBtn" class="icon-btn" title="Menu">☰</button>
+    <div id="searchContainer">
+      <span class="search-icon">🔍</span>
+      <input id="searchInput" type="text" placeholder="Search Sholok Maps..." autocomplete="off" spellcheck="false">
+      <button id="voiceBtn" class="icon-btn-sm" title="Voice search">🎤</button>
+      <div id="suggestions"></div>
+    </div>
+    <button id="layerBtn" class="icon-btn" title="Map layers">🗺️</button>
+    <button id="themeBtn" class="icon-btn" title="Toggle dark mode">🌙</button>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="layerMenu" class="floating-panel" style="display:none">
+    <div class="layer-title">Map Style</div>
+    <button data-layer="liberty" class="layer-btn active">🗺️ Standard</button>
+    <button data-layer="dark" class="layer-btn">🌑 Dark</button>
+    <button data-layer="bright" class="layer-btn">☀️ Bright</button>
+    <button data-layer="satellite" class="layer-btn">🛰️ Satellite</button>
+  </div>
+
+  <!-- Side panel -->
+  <div id="sidePanel" class="side-panel" style="display:none">
+    <div class="panel-header">
+      <div class="panel-logo">🗺️ <span>Sholok Maps</span></div>
+      <button data-close="sidePanel" class="close-btn">✕</button>
+    </div>
+    <nav class="menu-items">
+      <button id="menuDirections" class="menu-item">🗺️ Directions</button>
+      <button id="menuNearby" class="menu-item">📍 Nearby Places</button>
+      <button id="menuSharing" class="menu-item">👥 Location Sharing</button>
+      <button id="menuGeofences" class="menu-item">📐 Geofences</button>
+      <button id="menuFavorites" class="menu-item">⭐ Saved Places</button>
+    </nav>
+    <div class="panel-section">
+      <div class="section-title">Recent Searches</div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- Place panel -->
+  <div id="placePanel" class="bottom-panel" style="display:none">
+    <div class="drag-handle"></div>
+    <div class="panel-header">
+      <div>
+        <div id="placeName" class="place-name"></div>
+        <div id="placeCoords" class="place-coords"></div>
+      </div>
+      <button data-close="placePanel" class="close-btn">✕</button>
+    </div>
+    <div class="place-actions">
+      <button id="dirBtn" class="action-btn">🗺️ Directions</button>
+      <button id="favBtn" class="action-btn">☆ Save</button>
+      <button id="shareLocBtn" class="action-btn">🔗 Share</button>
+    </div>
+  </div>
+
+  <!-- Directions panel -->
+  <div id="dirPanel" class="side-panel" style="display:none">
+    <div class="panel-header">
+      <span>Directions</span>
+      <button id="closeDirBtn" class="close-btn">✕</button>
+    </div>
+    <div class="dir-controls">
+      <select id="profileSel">
+        <option value="driving">🚗 Driving</option>
+        <option value="walking">🚶 Walking</option>
+        <option value="cycling">🚴 Cycling</option>
+      </select>
+    </div>
+    <div id="waypointList"></div>
+    <div class="dir-buttons">
+      <button id="addWpBtn" class="btn-sm">+ Add Stop</button>
+      <button id="calcRouteBtn" class="btn-primary">Get Directions</button>
+      <button id="clearRouteBtn" class="btn-sm">Clear</button>
+    </div>
+    <div class="dir-hint">💡 Click on the map to add waypoints</div>
+  </div>
+
+  <!-- Route panel -->
+  <div id="routePanel" class="bottom-panel" style="display:none">
+    <div class="drag-handle"></div>
+    <div class="panel-header">
+      <span>Route</span>
+      <button data-close="routePanel" class="close-btn">✕</button>
+    </div>
+    <div id="routeInfo"></div>
+    <div style="padding:0 16px 12px">
+      <button id="startNavBtn" class="btn-primary btn-full">▶ Start Navigation</button>
+    </div>
+    <div id="routeSteps" class="route-steps"></div>
+  </div>
+
+  <!-- Nav HUD -->
+  <div id="navHUD" class="nav-hud" style="display:none">
+    <div class="nav-main">
+      <div id="navIcon" class="nav-icon">→</div>
+      <div class="nav-text">
+        <div id="navInstruction" class="nav-instr">Follow the route</div>
+        <div id="navDistance" class="nav-dist">—</div>
+      </div>
+    </div>
+    <div id="navNext" class="nav-next"></div>
+    <button id="endNavBtn" class="btn-sm end-nav-btn">✕ End</button>
+  </div>
+
+  <!-- Nearby panel -->
+  <div id="nearbyPanel" class="side-panel" style="display:none">
+    <div class="panel-header">
+      <span>Nearby Places</span>
+      <button data-close="nearbyPanel" class="close-btn">✕</button>
+    </div>
+    <div class="category-grid">
+      <button class="cat-btn" data-category="restaurant">🍽️<br>Food</button>
+      <button class="cat-btn" data-category="hospital">🏥<br>Hospital</button>
+      <button class="cat-btn" data-category="pharmacy">💊<br>Pharmacy</button>
+      <button class="cat-btn" data-category="atm">🏧<br>ATM</button>
+      <button class="cat-btn" data-category="fuel">⛽<br>Fuel</button>
+      <button class="cat-btn" data-category="school">🏫<br>School</button>
+      <button class="cat-btn" data-category="supermarket">🛒<br>Market</button>
+      <button class="cat-btn" data-category="hotel">🏨<br>Hotel</button>
+    </div>
+    <div class="nearby-radius">
+      <label>Radius: <select id="nearbyRadius"><option value="500">500m</option><option value="1000" selected>1km</option><option value="2000">2km</option><option value="5000">5km</option></select></label>
+    </div>
+    <div id="nearbyList" class="nearby-list"></div>
+  </div>
+
+  <!-- GeoShare panel -->
+  <div id="geoSharePanel" class="side-panel" style="display:none">
+    <div class="panel-header">
+      <span>Location Sharing</span>
+      <button data-close="geoSharePanel" class="close-btn">✕</button>
+    </div>
+    <div id="noCircleSection">
+      <div class="geoshare-intro">Share your live location with trusted people in a private circle. No account required.</div>
+      <div class="circle-buttons">
+        <button id="createCircleBtn" class="btn-primary btn-full">+ Create Circle</button>
+        <button id="joinCircleBtn" class="btn-sm btn-full" style="margin-top:8px">Enter Invitation Code</button>
+      </div>
+    </div>
+    <div id="circleSection" style="display:none">
+      <div class="circle-header">
+        <span id="circleName" class="circle-name"></span>
+        <span id="circleStatus" class="circle-status">●</span>
+      </div>
+      <div class="share-controls">
+        <button id="shareToggle" class="btn-green">🟢 Start Sharing</button>
+        <button id="sosBtn" class="btn-red">🆘 SOS</button>
+      </div>
+      <div class="invite-section">
+        <div class="section-title">Invite Link</div>
+        <div class="invite-row">
+          <input id="inviteLink" readonly class="invite-input" placeholder="Creating circle...">
+          <button id="copyInviteBtn" class="btn-sm">Copy</button>
+        </div>
+        <div id="qrContainer" class="qr-container"></div>
+      </div>
+      <div id="membersList" class="members-list"></div>
+      <div class="share-note">⚠️ Location sharing works while this tab stays open. Browser may suspend background tabs.</div>
+      <button id="leaveCircleBtn" class="btn-sm" style="margin:8px 16px">Leave Circle</button>
+    </div>
+  </div>
+
+  <!-- Geofence panel -->
+  <div id="geofencePanel" class="side-panel" style="display:none">
+    <div class="panel-header">
+      <span>Geofences</span>
+      <button data-close="geofencePanel" class="close-btn">✕</button>
+    </div>
+    <div class="geofence-hint">Get alerts when entering or leaving an area. Requires location sharing to be active.</div>
+    <div style="padding:12px 16px">
+      <button id="addGeofenceBtn" class="btn-primary btn-full">+ Add Geofence at My Location</button>
+    </div>
+    <div id="geofenceList" class="geofence-list"></div>
+  </div>
+
+  <!-- Favorites panel -->
+  <div id="favPanel" class="side-panel" style="display:none">
+    <div class="panel-header">
+      <span>Saved Places</span>
+      <button data-close="favPanel" class="close-btn">✕</button>
+    </div>
+    <div id="favPanelList"></div>
+  </div>
+
+  <a id="sholokBack" href="https://sholok.com/home">← Sholok</a>
+
+  <script src="https://unpkg.com/maplibre-gl@4.5.2/dist/maplibre-gl.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/maps/js/app.js"></script>
+</body>
+</html>
