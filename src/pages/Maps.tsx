@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import Header from "@/components/portal/Header";
+
 import {
   Search, X, MapPin, Navigation, Layers, Heart, Clock, ArrowLeft,
   Utensils, Hotel, Activity, ShoppingBag, GraduationCap, Zap, Coffee,
@@ -822,7 +822,7 @@ export default function Maps() {
   /* ── Main render ─────────────────────────────── */
   return (
     <div className="flex flex-col overflow-hidden" style={{height:"100dvh"}}>
-      <Header/>
+
 
       {/* Geofence alert banner */}
       {gfAlert&&(
