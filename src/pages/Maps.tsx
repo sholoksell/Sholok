@@ -882,7 +882,7 @@ export default function Maps() {
           )}
 
           {/* FABs */}
-          <div className="absolute right-3 z-10 flex flex-col gap-2" style={{bottom:"calc(56px + 64px)"}}>
+          <div className="absolute right-3 z-20 flex flex-col gap-2 top-16 md:top-auto md:bottom-24">
             <button onClick={locateOnce} className="w-11 h-11 bg-white rounded-full shadow-lg flex items-center justify-center hover:bg-gray-50 border border-gray-200">
               <LocateFixed className="w-5 h-5 text-gray-600"/>
             </button>
@@ -891,7 +891,7 @@ export default function Maps() {
                 <Layers className="w-5 h-5 text-gray-600"/>
               </button>
               {layerMenu&&(
-                <div className="absolute right-13 bottom-0 bg-white rounded-xl shadow-xl border border-gray-200 p-1.5 flex flex-col gap-0.5 min-w-[120px]">
+                <div className="absolute right-full top-0 mr-2 bg-white rounded-xl shadow-xl border border-gray-200 p-1.5 flex flex-col gap-0.5 min-w-[120px]">
                   {([["street","🗺️ Map"],["satellite","🛰️ Satellite"],["dark","🌙 Dark"]] as const).map(([k,label])=>(
                     <button key={k} onClick={()=>{setLayer(k);setLayerMenu(false);}} className={"px-3 py-2 rounded-lg text-xs text-left transition-colors "+(layer===k?"text-white":"hover:bg-gray-100 text-gray-700")} style={layer===k?{background:RED}:{}}>{label}</button>
                   ))}
