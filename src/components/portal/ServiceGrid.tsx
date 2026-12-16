@@ -9,7 +9,7 @@ import { Link } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const EXTERNAL_PATHS = new Set([
-  "https://shopping.sholok.com", "https://maps.google.com/maps?q=Dhaka,Bangladesh&z=7", "", "/job-portal/", "/home/admin/", "/webtoon/",
+  "https://shopping.sholok.com", "", "/job-portal/", "/home/admin/", "/webtoon/",
   "/mail/", "/series/", "/sports/", "/music/", "/VideoPlatform/",
 ]);
 
