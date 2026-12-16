@@ -468,7 +468,7 @@ export default function Maps() {
   /* ══════════════════════════════════════════════
      RENDER
   ══════════════════════════════════════════════ */
-  const sheetY=sheet?(sheetFull?"translate-y-0":"translate-y-[45%]"):"translate-y-full";
+  const sheetY=sheet?(sheetFull?"translate-y-0":"translate-y-[calc(100%_-_220px)]"):"translate-y-full";
 
   /* Place card (shared between mobile sheet and desktop sidebar) */
   const PlaceCard=()=>place?(
