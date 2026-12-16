@@ -115,6 +115,10 @@ export default function Maps() {
   const [dirMode, setDirMode]   = useState<DirMode>("driving");
   const [dirRes, setDirRes]     = useState<{km:string;time:string;steps:string[]}|null>(null);
   const [loadDir, setLoadDir]   = useState(false);
+  const [fromSugs, setFromSugs] = useState<Place[]>([]);
+  const [toSugs, setToSugs]     = useState<Place[]>([]);
+  const fromTimer = useRef<any>(null);
+  const toTimer   = useRef<any>(null);
 
   /* Saved / Recent */
   const [saved, setSaved]       = useState<Place[]>(()=>loadLS(LS.saved,[]));
@@ -298,6 +302,22 @@ export default function Maps() {
     },300);
   };
 
+  const searchDir=(q:string,setter:(p:Place[])=>void,timer:React.MutableRefObject<any>)=>{
+    clearTimeout(timer.current);
+    if(!q.trim()){setter([]);return;}
+    timer.current=setTimeout(async()=>{
+      try{
+        const r=await fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=5");
+        const d=await r.json();
+        setter((d.features||[]).map((f:any,i:number)=>({
+          id:"dsg"+i,name:f.properties.name||f.properties.street||"Unknown",
+          address:[f.properties.city,f.properties.country].filter(Boolean).join(", "),
+          lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],
+        })));
+      }catch{setter([]);}
+    },300);
+  };
+
   /* ── Select place ────────────────────────────── */
   const selectPlace=useCallback((p:Place)=>{
     setSugs([]); setQ(p.name); setPlace(p);
@@ -359,26 +379,32 @@ export default function Maps() {
     try {
       const [from,to]=await Promise.all([geo(dirFrom),geo(dirTo)]);
       if (!from||!to){setDirRes({km:"?",time:"Cannot find locations",steps:[]});setLoadDir(false);return;}
-      const r=await fetch(`https://router.project-osrm.org/route/v1/${dirMode}/${from.lng},${from.lat};${to.lng},${to.lat}?steps=true&geometries=geojson`);
+      const routeBase=dirMode==="walking"?"https://routing.openstreetmap.de/routed-foot/route/v1/foot":dirMode==="cycling"?"https://routing.openstreetmap.de/routed-bike/route/v1/bike":"https://router.project-osrm.org/route/v1/driving";
+      const r=await fetch(`${routeBase}/${from.lng},${from.lat};${to.lng},${to.lat}?steps=true&geometries=geojson`);
       const d=await r.json();
       if (d.code!=="Ok"){setDirRes({km:"?",time:"Route not found",steps:[]});setLoadDir(false);return;}
       const route=d.routes[0];
       const km=(route.distance/1000).toFixed(1);
       const mins=Math.round(route.duration/60);
       const time=mins<60?mins+" min":Math.floor(mins/60)+"h "+(mins%60)+"m";
-      const steps=route.legs[0].steps.map((s:any)=>s.maneuver?.instruction||s.maneuver?.type||"Continue").filter(Boolean);
+      const steps=route.legs[0].steps.map((s:any)=>{
+        const t=s.maneuver?.type||"";const mod=s.maneuver?.modifier?" ("+s.maneuver.modifier+")":"";const nm=s.name?" on "+s.name:"";
+        return (t+mod+nm).trim()||"Continue";
+      }).filter(Boolean);
       const m=mapInst.current; const ML=ml();
-      if (m&&ML&&m.isStyleLoaded()) {
-        ["route","route-bg"].forEach(id=>{if(m.getLayer(id))m.removeLayer(id);if(m.getSource(id))m.removeSource(id);});
-        m.addSource("route-bg",{type:"geojson",data:{type:"Feature",geometry:route.geometry}});
-        m.addLayer({id:"route-bg",type:"line",source:"route-bg",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"white","line-width":10}});
-        m.addSource("route",{type:"geojson",data:{type:"Feature",geometry:route.geometry}});
-        m.addLayer({id:"route",type:"line",source:"route",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"#1565C0","line-width":6}});
+      const addRouteToMap=()=>{
+        ["route","route-bg"].forEach(id=>{if(m!.getLayer(id))m!.removeLayer(id);if(m!.getSource(id))m!.removeSource(id);});
+        m!.addSource("route-bg",{type:"geojson",data:{type:"Feature",geometry:route.geometry}});
+        m!.addLayer({id:"route-bg",type:"line",source:"route-bg",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"white","line-width":10}});
+        m!.addSource("route",{type:"geojson",data:{type:"Feature",geometry:route.geometry}});
+        m!.addLayer({id:"route",type:"line",source:"route",layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":"#1565C0","line-width":6}});
         const coords=route.geometry.coordinates;
-        const bounds=coords.reduce((b:any,c:any)=>b.extend(c),new ML.LngLatBounds(coords[0],coords[0]));
-        m.fitBounds(bounds,{padding:80});
-      }
+        const bounds=coords.reduce((b:any,cc:any)=>b.extend(cc),new ML.LngLatBounds(coords[0],coords[0]));
+        m!.fitBounds(bounds,{padding:{top:80,bottom:220,left:40,right:40}});
+      };
+      if(m&&ML){if(m.isStyleLoaded())addRouteToMap();else m.once("style.load",addRouteToMap);}
       setDirRes({km,time,steps});
+      setSheetFull(false);
     } catch {setDirRes({km:"?",time:"Routing error",steps:[]});}
     setLoadDir(false);
   };
@@ -508,8 +534,20 @@ export default function Maps() {
     <div className="p-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 mb-4"><Navigation className="w-4 h-4" style={{color:RED}}/>Directions</div>
       <div className="space-y-2 mb-3">
-        <div className="relative"><div className="absolute left-3 inset-y-0 flex items-center"><div className="w-2.5 h-2.5 rounded-full bg-blue-500"/></div><input value={dirFrom} onChange={e=>setDirFrom(e.target.value)} placeholder="Starting point" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/></div>
-        <div className="relative"><div className="absolute left-3 inset-y-0 flex items-center"><MapPin className="w-3.5 h-3.5" style={{color:RED}}/></div><input value={dirTo} onChange={e=>setDirTo(e.target.value)} placeholder="Destination" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/></div>
+        <div className="relative">
+          <div className="absolute left-3 inset-y-0 flex items-center z-10"><div className="w-2.5 h-2.5 rounded-full bg-blue-500"/></div>
+          <input value={dirFrom} onChange={e=>{setDirFrom(e.target.value);searchDir(e.target.value,setFromSugs,fromTimer);}} onBlur={()=>setTimeout(()=>setFromSugs([]),150)} placeholder="Starting point" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
+          {fromSugs.length>0&&(<div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden">
+            {fromSugs.map((s,i)=>(<button key={i} onMouseDown={()=>{setDirFrom(s.name);setFromSugs([]);}} className="w-full flex items-start gap-2 px-3 py-2.5 hover:bg-gray-50 text-left border-b border-gray-50 last:border-0"><MapPin className="w-3 h-3 mt-0.5 shrink-0 text-gray-400"/><div><div className="text-xs font-medium text-gray-800">{s.name}</div>{s.address&&<div className="text-[10px] text-gray-500">{s.address}</div>}</div></button>))}
+          </div>)}
+        </div>
+        <div className="relative">
+          <div className="absolute left-3 inset-y-0 flex items-center z-10"><MapPin className="w-3.5 h-3.5" style={{color:RED}}/></div>
+          <input value={dirTo} onChange={e=>{setDirTo(e.target.value);searchDir(e.target.value,setToSugs,toTimer);}} onBlur={()=>setTimeout(()=>setToSugs([]),150)} placeholder="Destination" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
+          {toSugs.length>0&&(<div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden">
+            {toSugs.map((s,i)=>(<button key={i} onMouseDown={()=>{setDirTo(s.name);setToSugs([]);}} className="w-full flex items-start gap-2 px-3 py-2.5 hover:bg-gray-50 text-left border-b border-gray-50 last:border-0"><MapPin className="w-3 h-3 mt-0.5 shrink-0 text-gray-400"/><div><div className="text-xs font-medium text-gray-800">{s.name}</div>{s.address&&<div className="text-[10px] text-gray-500">{s.address}</div>}</div></button>))}
+          </div>)}
+        </div>
       </div>
       <div className="flex gap-1.5 mb-4">
         {(["driving","walking","cycling"] as DirMode[]).map(m=>(
@@ -767,7 +805,7 @@ export default function Maps() {
     if (tab==="routes") return (
       <div>
         <div className="px-4 py-3 border-b border-gray-100 font-semibold text-gray-800 text-sm flex items-center gap-2"><Route className="w-4 h-4" style={{color:RED}}/>Directions</div>
-        <DirectionsPanel/>
+        {DirectionsPanel()}
       </div>
     );
     if (tab==="tools") return <ToolsMenu/>;
@@ -810,7 +848,7 @@ export default function Maps() {
       </div>
       <div className="flex-1 overflow-y-auto">
         {nearbyCat&&(loadNearby||nearbyList.length>0)?<NearbyPanel/>:place&&tab!=="nearby"?<PlaceCard/>:
-          tab==="routes"?<DirectionsPanel/>:
+          tab==="routes"?DirectionsPanel():
           tab==="nearby"?<CategoryGrid/>:
           tab==="tools"?<ToolsMenu/>:
           <HomePanel/>
@@ -902,7 +940,7 @@ export default function Maps() {
 
           {/* Mobile: bottom sheet */}
           <div className={`md:hidden absolute left-0 right-0 bg-white rounded-t-2xl shadow-2xl z-30 transition-transform duration-300 ${sheetY}`}
-            style={{bottom:"56px", maxHeight:"85dvh", overflowY:"auto"}}>
+            style={{bottom:"calc(56px + env(safe-area-inset-bottom, 0px))", maxHeight:"85dvh", overflowY:"auto"}}>
             {/* Handle */}
             <div className="sticky top-0 bg-white z-10 pt-2 pb-1">
               <div className="flex justify-center">
@@ -920,7 +958,7 @@ export default function Maps() {
           </div>
 
           {/* Mobile: bottom nav */}
-          <nav className="md:hidden absolute bottom-0 left-0 right-0 h-14 bg-white border-t border-gray-200 z-40 flex items-center px-1">
+          <nav className="md:hidden absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-40 flex items-center px-1" style={{minHeight:"56px",paddingBottom:"env(safe-area-inset-bottom, 0px)"}}>
             {([
               {key:"map",    icon:"🗺️", label:"Map"},
               {key:"search", icon:"🔍", label:"Search"},
