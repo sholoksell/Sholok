@@ -49,6 +49,57 @@ interface GPSData { lat:number; lng:number; accuracy:number; speed:number|null; 
 interface TrackPt { lat:number; lng:number; t:number; }
 interface Geofence { id:string; name:string; lat:number; lng:number; radius:number; type:"safe"|"alert"; }
 
+/* ── Geocoding: Photon (OSM) autocomplete, Nominatim fallback for explicit lookups ── */
+type SugKey = "main"|"from"|"to";
+const PHOTON = "https://photon.komoot.io/api/";
+const NOMINATIM = "https://nominatim.openstreetmap.org/search";
+const SUG_TTL = 10*60*1000, SUG_MAX = 150;
+const sugCache = new Map<string,{t:number;v:Place[]}>();
+
+function mapPhoton(d:any):Place[] {
+  const seen = new Set<string>(); const out:Place[] = [];
+  for (const f of d?.features||[]) {
+    const p = f.properties||{}; const co = f.geometry?.coordinates;
+    if (!co||co.length<2||!isFinite(co[0])||!isFinite(co[1])) continue;
+    const name = p.name||[p.housenumber,p.street].filter(Boolean).join(" ")||p.city||p.state||p.country;
+    if (!name) continue;
+    const parts:string[] = [];
+    [p.street&&p.street!==name?p.street:"", p.district||p.locality||"", p.city||p.county||"", p.state||"", p.country||""].forEach((x:string)=>{
+      if (x&&x!==name&&parts[parts.length-1]!==x) parts.push(x);
+    });
+    const address = parts.slice(0,3).join(", ");
+    const key = (name+"|"+address).toLowerCase();
+    if (seen.has(key)) continue; seen.add(key);
+    out.push({id:"ph-"+(p.osm_type||"")+(p.osm_id||"")+"-"+co[1].toFixed(5)+","+co[0].toFixed(5),name,address,lat:co[1],lng:co[0]});
+  }
+  return out;
+}
+
+async function photonSuggest(q:string, c:{lat:number;lng:number}, signal?:AbortSignal):Promise<Place[]> {
+  const t = q.trim();
+  const key = t.toLowerCase()+"|"+c.lat.toFixed(0)+","+c.lng.toFixed(0);
+  const hit = sugCache.get(key);
+  if (hit&&Date.now()-hit.t<SUG_TTL) return hit.v;
+  const url = PHOTON+"?q="+encodeURIComponent(t)+"&limit=8&lang=en&zoom=6&location_bias_scale=0.6&lat="+c.lat.toFixed(4)+"&lon="+c.lng.toFixed(4);
+  const r = await fetch(url,{signal});
+  if (!r.ok) throw new Error("HTTP "+r.status);
+  const v = mapPhoton(await r.json());
+  sugCache.delete(key); sugCache.set(key,{t:Date.now(),v});
+  if (sugCache.size>SUG_MAX) sugCache.delete(sugCache.keys().next().value as string);
+  return v;
+}
+
+async function resolveText(q:string, c:{lat:number;lng:number}):Promise<Place|null> {
+  try { const l = await photonSuggest(q,c); if (l[0]) return l[0]; } catch {}
+  try {
+    const r = await fetch(NOMINATIM+"?format=jsonv2&limit=1&accept-language=en&q="+encodeURIComponent(q.trim()));
+    if (!r.ok) return null;
+    const f = (await r.json())[0]; if (!f) return null;
+    const dn:string[] = String(f.display_name||"").split(",").map((s:string)=>s.trim());
+    return {id:"nm-"+f.osm_type+f.osm_id,name:f.name||dn[0]||q,address:dn.slice(1,4).join(", "),lat:parseFloat(f.lat),lng:parseFloat(f.lon)};
+  } catch { return null; }
+}
+
 /* ── LocalStorage ───────────────────────────────── */
 const LS = { saved:"sm_saved3", recent:"sm_recent3", history:"sm_hist3", gf:"sm_gf3" };
 function loadLS<T>(k:string, d:T): T { try { return JSON.parse(localStorage.getItem(k)||"null") ?? d; } catch { return d; } }
@@ -84,7 +135,8 @@ export default function Maps() {
   const nearPins  = useRef<any[]>([]);
   const watchRef  = useRef<number|null>(null);
   const histRef   = useRef<TrackPt[]>([]);
-  const sugTimer  = useRef<ReturnType<typeof setTimeout>>();
+  const sugReq    = useRef<Record<SugKey,{id:number;ctl:AbortController|null;timer:ReturnType<typeof setTimeout>|undefined}>>({main:{id:0,ctl:null,timer:undefined},from:{id:0,ctl:null,timer:undefined},to:{id:0,ctl:null,timer:undefined}});
+  const dirPins   = useRef<{from:any;to:any}>({from:null,to:null});
 
   /* CDN */
   const [mlReady, setMlReady] = useState(false);
@@ -99,7 +151,9 @@ export default function Maps() {
   /* Search */
   const [q, setQ]               = useState("");
   const [sugs, setSugs]         = useState<Place[]>([]);
-  const [loadSug, setLoadSug]   = useState(false);
+  const [sugMeta, setSugMeta]   = useState<Record<SugKey,{loading:boolean;err:string;q:string}>>({main:{loading:false,err:"",q:""},from:{loading:false,err:"",q:""},to:{loading:false,err:"",q:""}});
+  const [hi, setHi]             = useState<Record<SugKey,number>>({main:-1,from:-1,to:-1});
+  const loadSug = sugMeta.main.loading;
 
   /* Place */
   const [place, setPlace]       = useState<Place|null>(null);
@@ -117,8 +171,8 @@ export default function Maps() {
   const [loadDir, setLoadDir]   = useState(false);
   const [fromSugs, setFromSugs] = useState<Place[]>([]);
   const [toSugs, setToSugs]     = useState<Place[]>([]);
-  const fromTimer = useRef<any>(null);
-  const toTimer   = useRef<any>(null);
+  const [fromPlace, setFromPlace] = useState<Place|null>(null);
+  const [toPlace, setToPlace]     = useState<Place|null>(null);
 
   /* Saved / Recent */
   const [saved, setSaved]       = useState<Place[]>(()=>loadLS(LS.saved,[]));
@@ -282,45 +336,79 @@ export default function Maps() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[addingGf]);
 
-  /* ── Search ──────────────────────────────────── */
-  const onSearch=(v:string)=>{
-    setQ(v); clearTimeout(sugTimer.current);
-    if (!v.trim()){setSugs([]);return;}
-    setLoadSug(true);
-    sugTimer.current=setTimeout(async()=>{
+  /* ── Search (shared controller: debounce, abort, stale-guard, cache) ── */
+  const listSetters:Record<SugKey,(p:Place[])=>void> = {main:setSugs,from:setFromSugs,to:setToSugs};
+  const cancelSuggest=(key:SugKey)=>{
+    const s=sugReq.current[key]; clearTimeout(s.timer); s.ctl?.abort(); s.ctl=null; s.id++;
+  };
+  const closeSuggest=(key:SugKey)=>{
+    cancelSuggest(key); listSetters[key]([]);
+    setSugMeta(m=>({...m,[key]:{loading:false,err:"",q:""}})); setHi(h=>({...h,[key]:-1}));
+  };
+  const suggest=(key:SugKey,text:string)=>{
+    cancelSuggest(key);
+    const s=sugReq.current[key]; const id=s.id; const t=text.trim();
+    setHi(h=>({...h,[key]:-1}));
+    if (t.length<2){ listSetters[key]([]); setSugMeta(m=>({...m,[key]:{loading:false,err:"",q:""}})); return; }
+    setSugMeta(m=>({...m,[key]:{loading:true,err:"",q:t}}));
+    s.timer=setTimeout(async()=>{
+      const ctl=new AbortController(); s.ctl=ctl;
       try {
         const c=mapInst.current?.getCenter()??DHAKA;
-        const r=await fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(v)+"&limit=8&lat="+c.lat+"&lon="+c.lng);
-        const d=await r.json();
-        setSugs((d.features||[]).map((f:any,i:number)=>({
-          id:"sg"+i,name:f.properties.name||f.properties.street||"Unknown",
-          address:[f.properties.city,f.properties.country].filter(Boolean).join(", "),
-          lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],
-        })));
-      } catch {setSugs([]);}
-      setLoadSug(false);
+        const list=await photonSuggest(t,{lat:c.lat,lng:c.lng},ctl.signal);
+        if (id!==s.id) return;
+        listSetters[key](list); setSugMeta(m=>({...m,[key]:{loading:false,err:"",q:t}}));
+      } catch (e:any) {
+        if (e?.name==="AbortError"||id!==s.id) return;
+        listSetters[key]([]);
+        setSugMeta(m=>({...m,[key]:{loading:false,err:String(e?.message||"").includes("429")?"Too many searches. Please wait a moment and try again.":"Search is unavailable right now. Check your connection and try again.",q:t}}));
+      }
     },300);
   };
+  useEffect(()=>()=>{(["main","from","to"] as SugKey[]).forEach(k=>{const s=sugReq.current[k];clearTimeout(s.timer);s.ctl?.abort();});},[]);
 
-  const searchDir=(q:string,setter:(p:Place[])=>void,timer:React.MutableRefObject<any>)=>{
-    clearTimeout(timer.current);
-    if(!q.trim()){setter([]);return;}
-    timer.current=setTimeout(async()=>{
-      try{
-        const r=await fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=5");
-        const d=await r.json();
-        setter((d.features||[]).map((f:any,i:number)=>({
-          id:"dsg"+i,name:f.properties.name||f.properties.street||"Unknown",
-          address:[f.properties.city,f.properties.country].filter(Boolean).join(", "),
-          lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],
-        })));
-      }catch{setter([]);}
-    },300);
+  const onSugKey=(e:React.KeyboardEvent,key:SugKey,list:Place[],pick:(p:Place)=>void)=>{
+    if (e.key==="ArrowDown"||e.key==="ArrowUp") {
+      if (!list.length) return; e.preventDefault();
+      const n=list.length; const cur=hi[key];
+      setHi(h=>({...h,[key]:e.key==="ArrowDown"?(cur+1)%n:(cur-1+n)%n}));
+    } else if (e.key==="Enter") {
+      if (!list.length) return; e.preventDefault();
+      pick(list[hi[key]>=0?hi[key]:0]);
+    } else if (e.key==="Escape") { closeSuggest(key); }
+  };
+
+  const onSearch=(v:string)=>{ setQ(v); suggest("main",v); };
+
+  /* ── Directions field pick ───────────────────── */
+  const placeDirPin=(key:"from"|"to",p:Place)=>{
+    const m=mapInst.current; const ML=ml();
+    dirPins.current[key]?.remove(); dirPins.current[key]=null;
+    if (!m||!ML) return;
+    const el=document.createElement("div");
+    if (key==="to") {
+      el.style.cssText="width:28px;height:36px;";
+      el.innerHTML='<svg viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><path d="M12 0C5.37 0 0 5.37 0 12c0 9 12 20 12 20S24 21 24 12C24 5.37 18.63 0 12 0z" fill="'+RED+'"/><circle cx="12" cy="12" r="5" fill="white"/></svg>';
+    } else {
+      el.style.cssText="width:18px;height:18px;border-radius:50%;background:#1565C0;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,.35);";
+    }
+    dirPins.current[key]=new ML.Marker({element:el,anchor:key==="to"?"bottom":"center"}).setLngLat([p.lng,p.lat]).addTo(m);
+    m.flyTo({center:[p.lng,p.lat],zoom:14,essential:true});
+  };
+  const pickDir=(key:"from"|"to",p:Place)=>{
+    closeSuggest(key);
+    if (key==="from"){setDirFrom(p.name);setFromPlace(p);} else {setDirTo(p.name);setToPlace(p);}
+    placeDirPin(key,p);
+  };
+  const editDir=(key:"from"|"to",v:string)=>{
+    if (key==="from"){setDirFrom(v); if(fromPlace){setFromPlace(null);dirPins.current.from?.remove();dirPins.current.from=null;}}
+    else {setDirTo(v); if(toPlace){setToPlace(null);dirPins.current.to?.remove();dirPins.current.to=null;}}
+    suggest(key,v);
   };
 
   /* ── Select place ────────────────────────────── */
   const selectPlace=useCallback((p:Place)=>{
-    setSugs([]); setQ(p.name); setPlace(p);
+    closeSuggest("main"); setQ(p.name); setPlace(p);
     setSheet(true); setSheetFull(false); setTab("map");
     nearPins.current.forEach(m=>m.remove()); nearPins.current=[];
     pinRef.current?.remove();
@@ -330,7 +418,7 @@ export default function Maps() {
       const el=document.createElement("div");
       el.style.cssText="width:28px;height:36px;cursor:pointer;";
       el.innerHTML='<svg viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><path d="M12 0C5.37 0 0 5.37 0 12c0 9 12 20 12 20S24 21 24 12C24 5.37 18.63 0 12 0z" fill="'+RED+'"/><circle cx="12" cy="12" r="5" fill="white"/></svg>';
-      pinRef.current=new ML.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(mapInst.current);
+      pinRef.current=new ML.Marker({element:el,anchor:"bottom"}).setLngLat([p.lng,p.lat]).addTo(mapInst.current);
     }
     setRecent(prev=>{const u=[p,...prev.filter(r=>r.id!==p.id)].slice(0,20);saveLS(LS.recent,u);return u;});
   },[]);
@@ -371,14 +459,11 @@ export default function Maps() {
   const getDirections=async()=>{
     if (!dirFrom.trim()||!dirTo.trim()) return;
     setLoadDir(true); setDirRes(null);
-    const geo=async(q:string)=>{
-      const r=await fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=1");
-      const d=await r.json(); const f=d.features?.[0];
-      return f?{lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1]}:null;
-    };
+    const ctr=mapInst.current?.getCenter()??DHAKA;
+    const resolve=async(text:string,sel:Place|null)=>sel&&sel.name===text?sel:resolveText(text,{lat:ctr.lat,lng:ctr.lng});
     try {
-      const [from,to]=await Promise.all([geo(dirFrom),geo(dirTo)]);
-      if (!from||!to){setDirRes({km:"?",time:"Cannot find locations",steps:[]});setLoadDir(false);return;}
+      const [from,to]=await Promise.all([resolve(dirFrom,fromPlace),resolve(dirTo,toPlace)]);
+      if (!from||!to){setDirRes({km:"?",time:"Cannot find "+(!from?"starting point \""+dirFrom+"\"":"destination \""+dirTo+"\""),steps:[]});setLoadDir(false);return;}
       const routeBase=dirMode==="walking"?"https://routing.openstreetmap.de/routed-foot/route/v1/foot":dirMode==="cycling"?"https://routing.openstreetmap.de/routed-bike/route/v1/bike":"https://router.project-osrm.org/route/v1/driving";
       const r=await fetch(`${routeBase}/${from.lng},${from.lat};${to.lng},${to.lat}?steps=true&geometries=geojson`);
       const d=await r.json();
@@ -402,7 +487,7 @@ export default function Maps() {
         const bounds=coords.reduce((b:any,cc:any)=>b.extend(cc),new ML.LngLatBounds(coords[0],coords[0]));
         m!.fitBounds(bounds,{padding:{top:80,bottom:220,left:40,right:40}});
       };
-      if(m&&ML){if(m.isStyleLoaded())addRouteToMap();else m.once("style.load",addRouteToMap);}
+      if(m&&ML){try{addRouteToMap();}catch{m.once("idle",()=>{try{addRouteToMap();}catch{}});}}
       setDirRes({km,time,steps});
       setSheetFull(false);
     } catch {setDirRes({km:"?",time:"Routing error",steps:[]});}
@@ -482,7 +567,7 @@ export default function Maps() {
         <button onClick={()=>{setPlace(null);setSheet(false);pinRef.current?.remove();setQ("");}} className="p-1.5 rounded-full hover:bg-gray-100"><X className="w-4 h-4 text-gray-500"/></button>
       </div>
       <div className="grid grid-cols-4 gap-2 px-4 pb-4 border-b border-gray-100">
-        <button onClick={()=>{setDirTo(place.name);goTab("routes");}} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Navigation className="w-4 h-4"/>Directions</button>
+        <button onClick={()=>{setDirTo(place.name);setToPlace(place);goTab("routes");}} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-blue-50 text-blue-700 text-xs font-medium hover:bg-blue-100"><Navigation className="w-4 h-4"/>Directions</button>
         <button onClick={()=>toggleSave(place)} className={"flex flex-col items-center gap-1 p-3 rounded-xl border text-xs font-medium transition-all "+(isSaved(place)?"bg-red-50 text-red-600 border-red-200":"bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100")}><Heart className={"w-4 h-4 "+(isSaved(place)?"fill-current":"")}/>{isSaved(place)?"Saved":"Save"}</button>
         <button onClick={()=>sharePlace(place)} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-100"><Share2 className="w-4 h-4"/>{copied==="link"?"Copied!":"Share"}</button>
         <button onClick={()=>copyCoords(place)} className="flex flex-col items-center gap-1 p-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-100"><Copy className="w-4 h-4"/>{copied==="coords"?"Copied!":"Copy"}</button>
@@ -534,20 +619,29 @@ export default function Maps() {
     <div className="p-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 mb-4"><Navigation className="w-4 h-4" style={{color:RED}}/>Directions</div>
       <div className="space-y-2 mb-3">
-        <div className="relative">
-          <div className="absolute left-3 inset-y-0 flex items-center z-10"><div className="w-2.5 h-2.5 rounded-full bg-blue-500"/></div>
-          <input value={dirFrom} onChange={e=>{setDirFrom(e.target.value);searchDir(e.target.value,setFromSugs,fromTimer);}} onBlur={()=>setTimeout(()=>setFromSugs([]),150)} placeholder="Starting point" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
-          {fromSugs.length>0&&(<div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden">
-            {fromSugs.map((s,i)=>(<button key={i} onMouseDown={()=>{setDirFrom(s.name);setFromSugs([]);}} className="w-full flex items-start gap-2 px-3 py-2.5 hover:bg-gray-50 text-left border-b border-gray-50 last:border-0"><MapPin className="w-3 h-3 mt-0.5 shrink-0 text-gray-400"/><div><div className="text-xs font-medium text-gray-800">{s.name}</div>{s.address&&<div className="text-[10px] text-gray-500">{s.address}</div>}</div></button>))}
-          </div>)}
+        {(["from","to"] as const).map(key=>{
+          const val=key==="from"?dirFrom:dirTo; const list=key==="from"?fromSugs:toSugs; const meta=sugMeta[key];
+          const showStatus=!list.length&&val.trim().length>=2&&meta.q===val.trim();
+          return (
+        <div className="relative" key={key}>
+          <div className="absolute left-3 inset-y-0 flex items-center z-10">{key==="from"?<div className="w-2.5 h-2.5 rounded-full bg-blue-500"/>:<MapPin className="w-3.5 h-3.5" style={{color:RED}}/>}</div>
+          <input value={val} role="combobox" aria-expanded={list.length>0} aria-autocomplete="list" autoComplete="off"
+            onChange={e=>editDir(key,e.target.value)}
+            onKeyDown={e=>onSugKey(e,key,list,p=>pickDir(key,p))}
+            onFocus={()=>{if(val.trim().length>=2&&!(key==="from"?fromPlace:toPlace))suggest(key,val);}}
+            onBlur={()=>closeSuggest(key)}
+            placeholder={key==="from"?"Starting point":"Destination"}
+            className="w-full pl-8 pr-8 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
+          {meta.loading&&<Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"/>}
+          {(list.length>0||meta.err||showStatus)&&(
+            <div role="listbox" onMouseDown={e=>e.preventDefault()} className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden max-h-64 overflow-y-auto">
+              {list.map((s,i)=>(<button key={s.id} role="option" aria-selected={i===hi[key]} onClick={()=>pickDir(key,s)} className={"w-full flex items-start gap-2 px-3 py-2.5 hover:bg-gray-50 text-left border-b border-gray-50 last:border-0 "+(i===hi[key]?"bg-gray-100":"")}><MapPin className="w-3 h-3 mt-0.5 shrink-0 text-gray-400"/><div className="min-w-0"><div className="text-xs font-medium text-gray-800 truncate">{s.name}</div>{s.address&&<div className="text-[10px] text-gray-500 truncate">{s.address}</div>}</div></button>))}
+              {!list.length&&<div className={"px-3 py-3 text-xs "+(meta.err?"text-red-600":"text-gray-400")}>{meta.err||"No results for \""+val.trim()+"\""}</div>}
+            </div>
+          )}
         </div>
-        <div className="relative">
-          <div className="absolute left-3 inset-y-0 flex items-center z-10"><MapPin className="w-3.5 h-3.5" style={{color:RED}}/></div>
-          <input value={dirTo} onChange={e=>{setDirTo(e.target.value);searchDir(e.target.value,setToSugs,toTimer);}} onBlur={()=>setTimeout(()=>setToSugs([]),150)} placeholder="Destination" className="w-full pl-8 pr-3 py-2.5 bg-gray-100 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
-          {toSugs.length>0&&(<div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden">
-            {toSugs.map((s,i)=>(<button key={i} onMouseDown={()=>{setDirTo(s.name);setToSugs([]);}} className="w-full flex items-start gap-2 px-3 py-2.5 hover:bg-gray-50 text-left border-b border-gray-50 last:border-0"><MapPin className="w-3 h-3 mt-0.5 shrink-0 text-gray-400"/><div><div className="text-xs font-medium text-gray-800">{s.name}</div>{s.address&&<div className="text-[10px] text-gray-500">{s.address}</div>}</div></button>))}
-          </div>)}
-        </div>
+          );
+        })}
       </div>
       <div className="flex gap-1.5 mb-4">
         {(["driving","walking","cycling"] as DirMode[]).map(m=>(
@@ -781,18 +875,19 @@ export default function Maps() {
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"/>
             {loadSug&&<Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"/>}
-            <input autoFocus value={q} onChange={e=>onSearch(e.target.value)} placeholder="Search places..." className="w-full pl-9 pr-8 py-2.5 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
+            <input autoFocus value={q} onChange={e=>onSearch(e.target.value)} onKeyDown={e=>onSugKey(e,"main",sugs,selectPlace)} autoComplete="off" placeholder="Search places..." className="w-full pl-9 pr-8 py-2.5 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"/>
             {q&&<button onClick={()=>{setQ("");setSugs([]);}} className="absolute right-3 top-1/2 -translate-y-1/2"><X className="w-4 h-4 text-gray-400"/></button>}
           </div>
         </div>
         <div>
           {sugs.map((s,i)=>(
-            <button key={i} onClick={()=>selectPlace(s)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left border-b border-gray-50">
+            <button key={s.id} onClick={()=>selectPlace(s)} className={"w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left border-b border-gray-50 "+(i===hi.main?"bg-gray-100":"")}>
               <MapPin className="w-4 h-4 text-gray-400 shrink-0"/>
               <div className="min-w-0"><div className="text-sm font-medium text-gray-800 truncate">{s.name}</div>{s.address&&<div className="text-xs text-gray-500 truncate">{s.address}</div>}</div>
             </button>
           ))}
-          {!sugs.length&&!loadSug&&q&&<div className="text-center py-8 text-sm text-gray-400">No results for "{q}"</div>}
+          {!sugs.length&&!loadSug&&sugMeta.main.err&&<div className="text-center py-8 px-4 text-sm text-red-600">{sugMeta.main.err}</div>}
+          {!sugs.length&&!loadSug&&!sugMeta.main.err&&q.trim().length>=2&&<div className="text-center py-8 text-sm text-gray-400">No results for "{q}"</div>}
           {!q&&<HomePanel/>}
         </div>
       </div>
@@ -818,12 +913,13 @@ export default function Maps() {
       <div className="p-3 border-b border-gray-100 shrink-0">
         <div className="relative">
           {loadSug?<Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"/>:<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500"/>}
-          <input value={q} onChange={e=>onSearch(e.target.value)} placeholder="Search Sholok Maps" className="w-full pl-9 pr-9 py-2.5 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:bg-white transition-all" style={{"--tw-ring-color":RED} as any}/>
+          <input value={q} onChange={e=>onSearch(e.target.value)} onKeyDown={e=>onSugKey(e,"main",sugs,selectPlace)} onFocus={()=>{if(q.trim().length>=2&&!place)suggest("main",q);}} onBlur={()=>closeSuggest("main")} autoComplete="off" placeholder="Search Sholok Maps" className="w-full pl-9 pr-9 py-2.5 bg-gray-100 rounded-full text-sm focus:outline-none focus:ring-2 focus:bg-white transition-all" style={{"--tw-ring-color":RED} as any}/>
           {q&&<button onClick={()=>{setQ("");setSugs([]);setPlace(null);pinRef.current?.remove();setNearbyList([]);setNearbyCat([]);}} className="absolute right-3 top-1/2 -translate-y-1/2"><X className="w-4 h-4 text-gray-400"/></button>}
-          {sugs.length>0&&(
-            <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden">
+          {(sugs.length>0||(sugMeta.main.q!==""&&sugMeta.main.q===q.trim()&&!loadSug))&&(
+            <div role="listbox" onMouseDown={e=>e.preventDefault()} className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden max-h-96 overflow-y-auto">
+              {!sugs.length&&<div className={"px-4 py-3 text-xs "+(sugMeta.main.err?"text-red-600":"text-gray-400")}>{sugMeta.main.err||"No results for \""+q.trim()+"\""}</div>}
               {sugs.map((s,i)=>(
-                <button key={i} onClick={()=>selectPlace(s)} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-gray-50 text-left transition-colors">
+                <button key={s.id} role="option" aria-selected={i===hi.main} onClick={()=>selectPlace(s)} className={"w-full flex items-start gap-3 px-4 py-3 hover:bg-gray-50 text-left transition-colors "+(i===hi.main?"bg-gray-100":"")}>
                   <MapPin className="w-4 h-4 text-gray-400 mt-0.5 shrink-0"/>
                   <div><div className="text-sm font-medium text-gray-800">{s.name}</div>{s.address&&<div className="text-xs text-gray-500">{s.address}</div>}</div>
                 </button>
@@ -847,7 +943,7 @@ export default function Maps() {
         ))}
       </div>
       <div className="flex-1 overflow-y-auto">
-        {nearbyCat&&(loadNearby||nearbyList.length>0)?<NearbyPanel/>:place&&tab!=="nearby"?<PlaceCard/>:
+        {nearbyCat&&(loadNearby||nearbyList.length>0)?<NearbyPanel/>:place&&tab!=="nearby"&&tab!=="routes"?<PlaceCard/>:
           tab==="routes"?DirectionsPanel():
           tab==="nearby"?<CategoryGrid/>:
           tab==="tools"?<ToolsMenu/>:
@@ -873,7 +969,7 @@ export default function Maps() {
       <div className="flex flex-1 overflow-hidden">
         {/* ── Desktop sidebar ── */}
         <aside className="hidden md:flex flex-col w-[380px] bg-white border-r border-gray-200 shadow-lg z-20 overflow-hidden shrink-0">
-          <DesktopSidebar/>
+          {DesktopSidebar()}
         </aside>
 
         {/* ── Map area (always full on mobile) ── */}
@@ -895,7 +991,7 @@ export default function Maps() {
           <div className="md:hidden absolute top-2 left-2 right-2 z-20 flex items-center gap-2">
             <div className="flex-1 relative">
               {loadSug?<Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin"/>:<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500"/>}
-              <input value={q} onChange={e=>{onSearch(e.target.value);goTab("search");}} onFocus={()=>goTab("search")}
+              <input value={q} onChange={e=>{onSearch(e.target.value);goTab("search");}} onKeyDown={e=>onSugKey(e,"main",sugs,selectPlace)} autoComplete="off" onFocus={()=>goTab("search")}
                 placeholder="Search Sholok Maps"
                 className="w-full pl-9 pr-8 py-2.5 bg-white rounded-full text-sm focus:outline-none shadow-lg border border-gray-200"/>
               {q&&<button onClick={()=>{setQ("");setSugs([]);}} className="absolute right-3 top-1/2 -translate-y-1/2"><X className="w-4 h-4 text-gray-400"/></button>}
