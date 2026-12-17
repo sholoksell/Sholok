@@ -88,16 +88,17 @@ router.get('/:orderNumber', async (req, res) => {
   .topbar button.primary { background: #00796b; border-color: #00796b; color: #fff; }
   .topbar button:hover { opacity: 0.85; }
 
-  .page { max-width: 780px; margin: 30px auto 50px; background: #fff; border-radius: 10px; box-shadow: 0 2px 16px rgba(0,0,0,0.10); overflow: hidden; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 190mm; max-width: 100%; margin: 30px auto 50px; background: #fff; border-radius: 10px; box-shadow: 0 2px 16px rgba(0,0,0,0.10); overflow: hidden; }
 
-  .inv-header { padding: 36px 40px 28px; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: flex-start; }
-  .logo { font-size: 30px; font-weight: 900; letter-spacing: 2px; color: #111; }
+  .inv-header { padding: 26px 30px 20px; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: flex-start; }
+  .logo { font-size: 30px; font-weight: 900; letter-spacing: 2px; color: #5D0096 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .inv-right { text-align: right; }
   .inv-right h2 { font-size: 26px; font-weight: 800; color: #111; letter-spacing: 3px; }
   .inv-right .order-num { color: #00796b; font-size: 14px; font-weight: 700; margin-top: 4px; }
 
-  .boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 24px 40px; }
-  .box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px 20px; }
+  .boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 18px 30px; }
+  .box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 16px; }
   .box-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #9ca3af; margin-bottom: 10px; }
   .box p { line-height: 1.8; color: #374151; }
   .box strong { color: #111; }
@@ -105,13 +106,13 @@ router.get('/:orderNumber', async (req, res) => {
   .box .detail-row span:last-child { font-weight: 600; color: #111; }
   .badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
 
-  .items-section { padding: 0 40px 24px; }
+  .items-section { padding: 0 30px 16px; }
   table { width: 100%; border-collapse: collapse; }
   thead tr { background: #f9fafb; border-top: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; }
   thead th { padding: 10px 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #6b7280; text-align: left; }
   th.right, td.right { text-align: right; }
   th.center, td.center { text-align: center; }
-  td { padding: 14px 12px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+  td { padding: 10px 12px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
   td.num { color: #9ca3af; font-weight: 700; font-size: 12px; width: 36px; }
   td.sku { color: #6b7280; font-family: monospace; font-size: 11px; white-space: nowrap; }
   .item-name { font-weight: 600; color: #111; margin-bottom: 2px; }
@@ -120,7 +121,7 @@ router.get('/:orderNumber', async (req, res) => {
   .tag { background: #f0fdf4; color: #065f46; border: 1px solid #d1fae5; border-radius: 4px; font-size: 10px; padding: 1px 7px; font-weight: 600; }
   .bold { font-weight: 700; }
 
-  .bottom { padding: 20px 40px 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .bottom { padding: 14px 30px 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
   .instructions { margin-bottom: 16px; }
   .instructions p { color: #374151; font-size: 12px; line-height: 1.7; word-break: break-word; }
   .terms h4 { font-size: 12px; font-weight: 700; color: #374151; margin-bottom: 10px; }
@@ -132,22 +133,27 @@ router.get('/:orderNumber', async (req, res) => {
   .totals-row:last-child { border-bottom: none; margin-top: 4px; padding-top: 12px; }
   .grand { font-size: 16px; font-weight: 800; color: #00796b; }
 
-  .inv-footer { background: #f9fafb; border-top: 1px solid #e5e7eb; padding: 18px 40px; text-align: center; }
+  .inv-footer { background: #f9fafb; border-top: 1px solid #e5e7eb; padding: 12px 30px; text-align: center; }
   .inv-footer p { color: #6b7280; font-size: 12px; line-height: 1.8; }
   .inv-footer strong { color: #111; }
 
+  tr, .box, .bottom, .inv-footer, .instructions { page-break-inside: avoid; break-inside: avoid; }
+  thead { display: table-header-group; }
+  body.embed .topbar { display: none !important; }
+  body.embed .page { margin: 16px auto 20px; }
+  @page { size: A4; margin: 10mm; }
   @media print {
-    body { background: #fff; }
+    html, body { background: #fff !important; width: 190mm; margin: 0; padding: 0; }
     .topbar { display: none !important; }
-    .page { box-shadow: none; margin: 0; border-radius: 0; }
+    .page { width: 190mm; max-width: none; box-shadow: none; margin: 0 !important; border-radius: 0; overflow: visible; }
   }
 </style>
 </head>
-<body>
+<body class="${req.query.embed ? 'embed' : ''}">
 
 <div class="topbar no-print">
-  <button onclick="window.print()">🖨️ Print Invoice</button>
-  <button class="primary" onclick="window.print()">⬇ Download PDF</button>
+  <button onclick="doPrint()">🖨️ Print Invoice</button>
+  <button class="primary" onclick="doPrint()">⬇ Download PDF</button>
 </div>
 
 <div class="page">
@@ -228,6 +234,24 @@ router.get('/:orderNumber', async (req, res) => {
   </div>
 </div>
 
+<script>
+(function () {
+  var busy = false;
+  window.doPrint = function () {
+    if (busy) return;
+    busy = true;
+    setTimeout(function () { busy = false; }, 1500);
+    window.print();
+  };
+  window.addEventListener('afterprint', function () { busy = false; });
+  var q = location.search;
+  if (/[?&]print=1/.test(q) && !/[?&]embed=1/.test(q) && !window.__autoPrinted) {
+    window.__autoPrinted = true;
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    window.addEventListener('load', function () { setTimeout(window.doPrint, 350); });
+  }
+})();
+</script>
 </body>
 </html>`;
 

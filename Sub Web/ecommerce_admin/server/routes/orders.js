@@ -96,6 +96,8 @@ async function fetchOrderFull(id) {
     _id:         it.id,
     productId:   { _id: it.product_id, name: it.product_name || it.p_name, images: it.product_image ? [it.product_image] : [] },
     productName: it.product_name,
+    vendorId:    it.vendor_id || null,
+    vendorName:  it.vendor_name || null,
     quantity:    it.quantity,
     price:       it.price,
     total:       it.total,
@@ -230,7 +232,7 @@ router.get('/track/:orderNumber', async (req, res) => {
 
     res.json(fmtOrder(row, items.map(it => ({
       _id: it.id, productId: it.product_id, productName: it.product_name,
-      quantity: it.quantity, price: it.price, total: it.total,
+      vendorId: it.vendor_id || null, vendorName: it.vendor_name || null, quantity: it.quantity, price: it.price, total: it.total,
     })), history, maps));
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -274,7 +276,7 @@ router.get('/', authMiddleware, async (req, res) => {
       );
       result.push(fmtOrder(o, items.map(it => ({
         _id: it.id, productId: it.product_id, productName: it.product_name,
-        quantity: it.quantity, price: it.price, total: it.total, image: it.product_image,
+        vendorId: it.vendor_id || null, vendorName: it.vendor_name || null, quantity: it.quantity, price: it.price, total: it.total, image: it.product_image,
       })), [], maps, shipMap.get(o.id) || []));
     }
 

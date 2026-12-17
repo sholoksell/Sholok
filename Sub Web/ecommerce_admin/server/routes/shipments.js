@@ -106,14 +106,16 @@ router.post('/', authMiddleware, async (req, res) => {
     const [[ord]] = await conn.query('SELECT id FROM orders WHERE id=? FOR UPDATE', [order_id]);
     if (!ord) { await conn.rollback(); return res.status(404).json({ message: 'Order not found' }); }
 
-    const [orderItems] = await conn.query('SELECT id, product_id, quantity FROM order_items WHERE order_id=?', [order_id]);
+    const [orderItems] = await conn.query('SELECT id, product_id, quantity, vendor_id FROM order_items WHERE order_id=?', [order_id]);
     const [active] = await conn.query("SELECT * FROM shipments WHERE order_id=? AND status<>'cancelled' ORDER BY id ASC", [order_id]);
     const isPlaceholder = s => s.source_type === 'order' && !s.courier_name && !s.tracking_number && (s.status || 'pending') === 'pending';
     const placeholder = active.find(isPlaceholder) || null;
     const activeIds = active.map(s => s.id);
     const [shipItems] = activeIds.length ? await conn.query('SELECT * FROM shipment_items WHERE shipment_id IN (?)', [activeIds]) : [[]];
 
-    const matchOI = (it) => orderItems.find(oi => (it.order_item_id && oi.id === Number(it.order_item_id)) || (it.product_id && oi.product_id === Number(it.product_id)));
+    const matchOI = (it) => it.order_item_id
+      ? orderItems.find(oi => oi.id === Number(it.order_item_id))
+      : orderItems.find(oi => it.product_id && oi.product_id === Number(it.product_id));
     const requested = (items.length ? items : orderItems.map(oi => ({ order_item_id: oi.id, product_id: oi.product_id, quantity: oi.quantity })));
     if (items.length === 0 && active.length && !placeholder) { await conn.rollback(); return res.status(409).json({ message: 'This order already has a shipment' }); }
 
@@ -123,6 +125,24 @@ router.post('/', authMiddleware, async (req, res) => {
       const oi = matchOI(it);
       if (!oi) continue;
       reqByOI.set(oi.id, (reqByOI.get(oi.id) || 0) + (Number(it.quantity) || 1));
+    }
+    // ownership rules: Sholok-owned and vendor-owned products are never mixed in one shipment
+    {
+      const vids = [...new Set([...reqByOI.keys()].map(id => orderItems.find(o => o.id === id).vendor_id || null))];
+      const hasSholok = vids.includes(null), vendorIds = vids.filter(Boolean);
+      const fail = async (m) => { await conn.rollback(); return res.status(400).json({ message: m }); };
+      if (hasSholok && vendorIds.length) return fail('Cannot mix Sholok-owned and vendor-owned products in one shipment.');
+      if (vendorIds.length > 1) return fail('Cannot mix products from different vendors in one shipment.');
+      if (vendorIds.length === 1) {
+        if (source_type !== 'vendor') return fail('Vendor-owned products must be fulfilled by the vendor.');
+        if (source_id && Number(source_id) !== Number(vendorIds[0])) return fail('Selected vendor does not own these products.');
+      } else if (hasSholok) {
+        if (source_type === 'vendor') return fail('Sholok-owned products must be fulfilled from a Sholok warehouse.');
+        if (source_type === 'warehouse' && source_id) {
+          const [[wh]] = await conn.query('SELECT is_active FROM warehouses WHERE id=?', [source_id]);
+          if (!wh || !wh.is_active) return fail('Selected warehouse is not active.');
+        }
+      }
     }
     for (const [oiId, qty] of reqByOI) {
       const oi = orderItems.find(o => o.id === oiId);

@@ -171,6 +171,9 @@ interface Shipment {
   rawEta?: string;
   trackingEvents?: { status: string; description?: string; location?: string; created_at: string }[];
   notes?: string;
+  rawItems?: { orderItemId: number | null; productId: number | null; qty: number }[];
+  isPlaceholder?: boolean;
+  isCancelled?: boolean;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -251,7 +254,15 @@ export default function OrderDetails() {
   const [shipStatusNote, setShipStatusNote] = useState('');
 
   // Enhanced create shipment form
-  const [shipFulfillmentSource, setShipFulfillmentSource] = useState('Sholok Warehouse #01');
+  const [shipFulfillmentSource, setShipFulfillmentSource] = useState('');
+  const [warehouses, setWarehouses] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    api.get('/warehouses').then(res => {
+      const raw = Array.isArray(res.data) ? res.data : (res.data?.warehouses || []);
+      const list = raw.filter((w: any) => w.isActive !== false && w.is_active !== 0).map((w: any) => ({ id: String(w._id || w.id), name: w.name }));
+      setWarehouses(list);
+    }).catch(() => setWarehouses([]));
+  }, []);
   const [shipType, setShipType] = useState('Sholok Fulfillment');
   const [shipWeight, setShipWeight] = useState('');
   const [shipPackages, setShipPackages] = useState('1');
@@ -313,6 +324,9 @@ export default function OrderDetails() {
         rawEta: r.estimatedDeliveryDate ? r.estimatedDeliveryDate.toString().slice(0,10) : '',
         trackingEvents: r.trackingEvents || [],
         notes: r.notes || '',
+        rawItems: (r.items || []).map((it: any) => ({ orderItemId: it.order_item_id ? Number(it.order_item_id) : null, productId: it.product_id ? Number(it.product_id) : null, qty: Number(it.quantity) || 0 })),
+        isPlaceholder: r.sourceType === 'order' && !r.courierName && !r.trackingNumber && (r.status || 'pending') === 'pending',
+        isCancelled: (r.status || '') === 'cancelled',
       })));
     } catch {
       setShipments([]);
@@ -322,7 +336,7 @@ export default function OrderDetails() {
   // Orders list "Create Shipment" links here so there is a single (latest) Create Shipment form.
   useEffect(() => {
     if (!order || searchParams.get('createShipment') !== '1') return;
-    setCreateShipForm({ ...defaultShipForm(), selectedItems: order.items.map((_, i) => i) });
+    setCreateShipForm({ ...defaultShipForm(), selectedItems: defaultSelected() });
     setCreateShipOpen(true);
     const next = new URLSearchParams(searchParams); next.delete('createShipment');
     setSearchParams(next, { replace: true });
@@ -456,21 +470,26 @@ export default function OrderDetails() {
   const handleCreateShipment = async () => {
     if (!order || createShipLoading) return;
     if (!createShipForm.courierName.trim()) { toast.error('Courier name is required'); return; }
-    if (createShipForm.selectedItems.length === 0) { toast.error('Select at least one product'); return; }
+    if (selectedShip.length === 0) { toast.error('Select at least one product'); return; }
+    if (ownership.mixed) { toast.error('Cannot mix Sholok-owned and vendor-owned products (or different vendors) in one shipment.'); return; }
     const weight = shipWeight.trim() === '' ? null : Number(shipWeight);
     if (weight !== null && (!isFinite(weight) || weight <= 0)) { toast.error('Enter a valid shipment weight'); return; }
     setCreateShipLoading(true);
     try {
-      const items = createShipForm.selectedItems.map(idx => {
+      const sel = selectedShip;
+      const items = sel.map(idx => {
         const it: any = order.items[idx];
         const pid = it.productId && typeof it.productId === 'object' ? it.productId._id : it.productId;
-        return { order_item_id: it._id || null, product_id: pid || null, product_name: it.productName, quantity: it.quantity, weight_kg: weight !== null ? weight / createShipForm.selectedItems.length : 0.5 };
+        return { order_item_id: it._id || null, product_id: pid || null, product_name: it.productName, quantity: itemRemaining(idx) || it.quantity, weight_kg: weight !== null ? weight / sel.length : undefined };
       });
-      const sourceType = shipType.startsWith('Vendor') ? 'vendor' : shipType.startsWith('Third') ? 'third_party' : 'warehouse';
+      const sourceType = ownership.kind === 'vendor' ? 'vendor' : effShipType.startsWith('Third') ? 'third_party' : 'warehouse';
+      const sourceId = ownership.kind === 'vendor' ? Number(ownership.vendorId) : (sourceType === 'warehouse' && effWarehouse ? Number(effWarehouse.id) : null);
+      const sourceLabel = ownership.kind === 'vendor' ? ownership.vendorName : (effWarehouse?.name || shipFulfillmentSource || null);
       await api.post('/shipments', {
         order_id: order._id,
         source_type: sourceType,
-        source_label: shipFulfillmentSource,
+        source_id: sourceId,
+        source_label: sourceLabel,
         courier_name: createShipForm.courierName,
         tracking_number: createShipForm.trackingNumber || null,
         dispatch_date: createShipForm.dispatchDate || null,
@@ -522,7 +541,36 @@ export default function OrderDetails() {
     }
   };
 
+  // Quantity of an order line already shipped (real shipments only; the checkout placeholder does not count)
+  const itemRemaining = (idx: number) => {
+    const it: any = order?.items[idx];
+    if (!it) return 0;
+    const oiId = Number(it._id);
+    const pid = Number(it.productId && typeof it.productId === 'object' ? it.productId._id : it.productId);
+    const shipped = shipments.filter(s => !s.isPlaceholder && !s.isCancelled)
+      .flatMap(s => s.rawItems || [])
+      .filter(r => (r.orderItemId ? r.orderItemId === oiId : r.productId === pid))
+      .reduce((n, r) => n + r.qty, 0);
+    return Math.max(0, (Number(it.quantity) || 0) - shipped);
+  };
+  const selectedShip = createShipForm.selectedItems.filter(i => itemRemaining(i) > 0);
+  const defaultSelected = () => (order ? order.items.map((_, i) => i).filter(i => itemRemaining(i) > 0) : []);
+  const ownership = (() => {
+    const sel = selectedShip.map(i => (order?.items[i] as any)).filter(Boolean);
+    if (!sel.length) return { kind: 'none' as const, mixed: false, vendorId: '', vendorName: '' };
+    const vids = [...new Set(sel.map((i: any) => (i.vendorId ? String(i.vendorId) : '')))];
+    const hasSholok = vids.includes('');
+    const vendors = vids.filter(Boolean);
+    const mixed = (hasSholok && vendors.length > 0) || vendors.length > 1;
+    const first = sel.find((i: any) => i.vendorId);
+    return { kind: (vendors.length ? 'vendor' : 'sholok') as 'vendor' | 'sholok', mixed, vendorId: vendors[0] || '', vendorName: first?.vendorName || 'Vendor' };
+  })();
+  const effShipType = ownership.kind === 'vendor' ? 'Vendor Fulfillment' : (shipType === 'Vendor Fulfillment' ? 'Sholok Fulfillment' : shipType);
+  const shipTypeOptions = ownership.kind === 'vendor' ? ['Vendor Fulfillment'] : SHIPMENT_TYPES.filter(t => t !== 'Vendor Fulfillment');
+  const effWarehouse = warehouses.find(w => w.name === shipFulfillmentSource) || warehouses[0] || null;
+
   const toggleShipItem = (idx: number) => {
+    if (itemRemaining(idx) <= 0) return;
     setCreateShipForm(f => ({
       ...f,
       selectedItems: f.selectedItems.includes(idx)
@@ -533,7 +581,12 @@ export default function OrderDetails() {
 
   // ── Document generation ──────────────────────────────────────────────────
 
+  // Opens the invoice page and prints it straight away (one click -> browser print dialog).
   const openInvoice = () => {
+    if (!order) return;
+    window.open(`${import.meta.env.VITE_API_URL}/invoice/${order.orderNumber}?print=1`, '_blank');
+  };
+  const viewInvoice = () => {
     if (!order) return;
     window.open(`${import.meta.env.VITE_API_URL}/invoice/${order.orderNumber}`, '_blank');
   };
@@ -687,7 +740,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               </Button>
               <Button size="sm" onClick={() => {
                 if (!order) return;
-                setCreateShipForm({ ...defaultShipForm(), selectedItems: order.items.map((_, i) => i) });
+                setCreateShipForm({ ...defaultShipForm(), selectedItems: defaultSelected() });
                 setCreateShipOpen(true);
               }}>
                 <Truck className="w-3.5 h-3.5 mr-1.5" /> Create Shipment
@@ -874,7 +927,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                   <p className="text-xs text-muted-foreground mt-0.5">{shipments.length} Shipment{shipments.length !== 1 ? 's' : ''} created for this Order</p>
                 </div>
                 <Button size="sm" className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white" onClick={() => {
-                  setCreateShipForm({ ...defaultShipForm(), selectedItems: order.items.map((_, i) => i) });
+                  setCreateShipForm({ ...defaultShipForm(), selectedItems: defaultSelected() });
                   setShipFulfillmentSource('Sholok Warehouse #01'); setShipType('Sholok Fulfillment');
                   setShipWeight(''); setShipPackages('1');
                   setCreateShipOpen(true);
@@ -1357,7 +1410,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                 { label: 'Packing Slips', sub: `${shipments.length || 1} Packing Slips — 1 per Shipment`, emoji: '📦', view: openPackingSlip, print: openPackingSlip },
                 { label: 'Shipping Labels', sub: `${shipments.length || 1} Shipping Labels — 1 per Shipment`, emoji: '🏷️', view: openShippingLabel, print: openShippingLabel },
                 { label: 'Order Invoices', sub: `${shipments.length || 1} Invoices`, emoji: '📄', view: () => setInvoiceModalOpen(true), print: openInvoice },
-                { label: 'Payment Records', sub: `1 customer payment record + ${shipments.length} fulfillment records`, emoji: '💳', view: openInvoice, print: openInvoice },
+                { label: 'Payment Records', sub: `1 customer payment record + ${shipments.length} fulfillment records`, emoji: '💳', view: viewInvoice, print: openInvoice },
               ].map((doc, i) => (
                 <div key={i} className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/20 transition-colors">
                   <div className="flex items-center gap-3 min-w-0">
@@ -1650,8 +1703,8 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-semibold text-muted-foreground">Select Products</label>
-                <span className={`text-xs font-bold ${createShipForm.selectedItems.length > 0 ? 'text-green-600' : 'text-muted-foreground'}`}>
-                  {createShipForm.selectedItems.length} Selected
+                <span className={`text-xs font-bold ${selectedShip.length > 0 ? 'text-green-600' : 'text-muted-foreground'}`}>
+                  {selectedShip.length} Selected
                 </span>
               </div>
               <div className="border border-border rounded-lg divide-y divide-border overflow-hidden">
@@ -1659,36 +1712,56 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                   const ex = item as any;
                   const sku = ex.sku || ex.productId?.sku || '—';
                   const wh = ex.warehouse || ex.fulfillmentSource || (ex.vendorId ? (ex.vendorName || 'Vendor') : 'Sholok Warehouse #01');
-                  const isChecked = createShipForm.selectedItems.includes(idx);
+                  const isChecked = selectedShip.includes(idx);
+                  const ordered = Number(item.quantity) || 0;
+                  const rem = itemRemaining(idx);
+                  const full = rem <= 0;
                   return (
                     <label key={idx} className={`flex items-start gap-3 px-3 py-2.5 cursor-pointer transition-colors ${isChecked ? 'bg-green-50 dark:bg-green-900/10' : 'hover:bg-muted/30'}`}>
                       <Checkbox
                         checked={isChecked}
                         onCheckedChange={() => toggleShipItem(idx)}
+                        disabled={full}
                         className="mt-0.5"
                       />
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-xs leading-tight">{item.productName}{item.variantName ? ` — ${item.variantName}` : ''}</p>
-                        <p className="text-muted-foreground text-xs mt-0.5">SKU: {sku} · Qty: {item.quantity} · {wh}</p>
+                        <p className="text-muted-foreground text-xs mt-0.5">SKU: {sku} · {wh}</p>
+                        <p className="text-muted-foreground text-xs mt-0.5">Item ID: {ex._id} · Ordered: {ordered} · Shipped: {ordered - rem} · Remaining: {rem}{full && <span className="text-red-600 font-medium"> · Fully shipped</span>}</p>
                       </div>
                     </label>
                   );
                 })}
               </div>
             </div>
+            {ownership.kind !== 'none' && (
+              <div className={`rounded-md border px-3 py-2 text-xs ${ownership.mixed ? 'border-red-300 bg-red-50 text-red-800' : ownership.kind === 'vendor' ? 'border-blue-200 bg-blue-50 text-blue-800' : 'border-green-200 bg-green-50 text-green-800'}`}>
+                {ownership.mixed
+                  ? '⚠ Mixed ownership: Sholok and vendor products (or different vendors) cannot be in the same shipment.'
+                  : ownership.kind === 'vendor'
+                    ? `✓ Vendor-owned products — fulfilled by: ${ownership.vendorName}`
+                    : '✓ Sholok-owned products — select a Sholok warehouse below'}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-muted-foreground block mb-1">Fulfillment Source</label>
-                <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
-                  value={shipFulfillmentSource} onChange={e => setShipFulfillmentSource(e.target.value)}>
-                  {FULFILLMENT_SOURCES.map(s => <option key={s}>{s}</option>)}
-                </select>
+                {ownership.kind === 'vendor' ? (
+                  <div className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-muted/40">{ownership.vendorName} (Vendor Fulfillment)</div>
+                ) : (
+                  <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background" disabled={ownership.kind === 'none'}
+                    value={effWarehouse?.name || ''} onChange={e => setShipFulfillmentSource(e.target.value)}>
+                    {ownership.kind === 'none' && <option value="">— Select products first —</option>}
+                    {ownership.kind !== 'none' && warehouses.length === 0 && <option value="">No active warehouse</option>}
+                    {warehouses.map(w => <option key={w.id} value={w.name}>{w.name}</option>)}
+                  </select>
+                )}
               </div>
               <div>
                 <label className="text-xs font-semibold text-muted-foreground block mb-1">Shipment Type</label>
                 <select className="w-full border border-border rounded-lg px-2 py-2 text-sm bg-background"
-                  value={shipType} onChange={e => setShipType(e.target.value)}>
-                  {SHIPMENT_TYPES.map(s => <option key={s}>{s}</option>)}
+                  value={effShipType} onChange={e => setShipType(e.target.value)} disabled={ownership.kind === 'vendor'}>
+                  {shipTypeOptions.map(s => <option key={s}>{s}</option>)}
                 </select>
               </div>
             </div>
@@ -1732,14 +1805,14 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => {
-              setCreateShipForm({ ...defaultShipForm(), selectedItems: order.items.map((_, i) => i) });
+              setCreateShipForm({ ...defaultShipForm(), selectedItems: defaultSelected() });
               setShipWeight(''); setShipPackages('1');
             }}>Reset</Button>
             <Button variant="outline" onClick={() => setCreateShipOpen(false)}>Cancel</Button>
             <Button
               className="bg-[#1a3c2b] hover:bg-[#1a3c2b]/90 text-white"
               onClick={handleCreateShipment}
-              disabled={createShipLoading || !createShipForm.courierName.trim() || createShipForm.selectedItems.length === 0}
+              disabled={createShipLoading || !createShipForm.courierName.trim() || selectedShip.length === 0 || ownership.mixed}
             >
               {createShipLoading ? 'Creating…' : 'Create Shipment'}
             </Button>
@@ -1810,7 +1883,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
       {/* ── Invoice Modal ──────────────────────────────────────────────────────── */}
       <Dialog open={invoiceModalOpen} onOpenChange={setInvoiceModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0 gap-0 [&>button]:hidden">
+        <DialogContent className="max-w-4xl max-h-[95vh] overflow-y-auto p-0 gap-0 [&>button]:hidden">
           <DialogTitle className="sr-only">Invoice</DialogTitle>
           <div className="flex items-center gap-3 px-5 py-4 border-b border-border flex-shrink-0">
             <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
@@ -1824,88 +1897,11 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <X className="w-4 h-4 text-muted-foreground" />
             </button>
           </div>
-          <div className="p-6">
-            <div className="border border-border rounded-xl p-6 bg-white dark:bg-card text-sm">
-              {/* Invoice header */}
-              <div className="flex justify-between items-start border-b border-border pb-5 mb-5">
-                <div className="text-2xl font-black tracking-widest text-primary">SHOLOK</div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-foreground">INVOICE</p>
-                  <p className="text-orange-500 font-semibold text-sm mt-1">Order #{order.orderNumber}</p>
-                </div>
-              </div>
-              {/* Customer + Invoice details */}
-              <div className="grid grid-cols-2 gap-6 mb-6">
-                <div className="border border-border rounded-lg p-3">
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Customer Details</p>
-                  <CustomerDetailsBlock address={addr} fallbackName={customerName()} className="space-y-0.5" textClassName="text-xs" />
-                </div>
-                <div className="border border-border rounded-lg p-3">
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Invoice Details</p>
-                  <div className="space-y-1 text-xs">
-                    <div className="flex justify-between"><span className="text-muted-foreground">Order ID:</span><span className="font-semibold">{order.orderNumber}</span></div>
-                    <div className="flex justify-between"><span className="text-muted-foreground">Order Date:</span><span>{fmtDateTime(order.createdAt)}</span></div>
-                    <div className="flex justify-between"><span className="text-muted-foreground">Payment Method:</span><span>{order.paymentMethod?.replace(/_/g, ' ') || 'Cash on Delivery'}</span></div>
-                    <div className="flex justify-between items-center"><span className="text-muted-foreground">Payment Status:</span>
-                      <span className={`text-xs px-2 py-0.5 rounded ${pCfg.className}`}>{pCfg.label}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {/* Items table */}
-              <table className="w-full text-xs mb-5">
-                <thead>
-                  <tr className="border-b border-border">
-                    {['#','Item Description','Variant','Qty','Unit Price','Amount'].map(h => (
-                      <th key={h} className={`py-2 font-semibold text-muted-foreground text-[10px] uppercase ${h === '#' ? 'text-left w-6' : h === 'Variant' || h === 'Item Description' ? 'text-left' : 'text-right'}`}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {order.items.map((item, i) => {
-                    const ex = item as any;
-                    const sku = ex.sku || ex.productId?.sku || '';
-                    return (
-                      <tr key={i}>
-                        <td className="py-2.5 text-muted-foreground">{i + 1}</td>
-                        <td className="py-2.5 pr-3">
-                          <p className="font-medium">{item.productName}</p>
-                          {sku && <p className="text-muted-foreground text-[10px]">SKU: {sku}</p>}
-                        </td>
-                        <td className="py-2.5 pr-3 text-muted-foreground">{item.variantName || '—'}</td>
-                        <td className="py-2.5 text-right">{item.quantity}</td>
-                        <td className="py-2.5 text-right">৳{item.price.toLocaleString()}</td>
-                        <td className="py-2.5 text-right font-semibold text-orange-600">৳{item.total.toLocaleString()}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {/* T&C + Totals */}
-              <div className="grid grid-cols-2 gap-6">
-                <div>
-                  <DeliveryInstructionsBlock text={deliveryInstructionsOf(addr, order)} className="mb-4" />
-                  <p className="font-semibold text-sm mb-2">Terms &amp; Conditions</p>
-                  <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
-                    <li>This is a system-generated invoice.</li>
-                    <li>Please retain this invoice for your records.</li>
-                    <li>Product return/refund is subject to Sholok's return policy.</li>
-                    <li>COD orders must be paid at the time of delivery.</li>
-                    <li>Delivery time may vary depending on location.</li>
-                  </ul>
-                </div>
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>৳{(order.subtotal || 0).toLocaleString()}</span></div>
-                  {(order.deliveryCharge ?? order.shipping) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Delivery Charge</span><span>৳{(order.deliveryCharge ?? order.shipping).toLocaleString()}</span></div>}
-                  <div className="flex justify-between"><span className="text-muted-foreground">Discount</span><span>৳{(order.discount || 0).toLocaleString()}</span></div>
-                  <div className="flex justify-between font-bold text-base pt-2 border-t border-border mt-1">
-                    <span>Grand Total</span>
-                    <span className="text-orange-600">৳{order.total.toLocaleString()}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <iframe
+            title={`Invoice ${order.orderNumber}`}
+            src={`${import.meta.env.VITE_API_URL}/invoice/${order.orderNumber}?embed=1`}
+            className="w-full h-[72vh] border-0 bg-[#f5f5f5]"
+          />
           <div className="border-t border-border flex justify-end gap-2 px-5 py-3">
             <Button variant="outline" onClick={() => setInvoiceModalOpen(false)}>Close</Button>
             <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={openInvoice}>
