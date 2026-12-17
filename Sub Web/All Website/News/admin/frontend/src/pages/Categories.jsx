@@ -13,9 +13,10 @@ export default function Categories() {
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const load = async () => {
-    setLoading(true);
+    setLoading(prev => prev && true);
     setLoadError('');
     try { const r = await api.get('/categories?limit=100'); setCats(Array.isArray(r) ? r : (r.categories || [])); }
     catch (e) { setLoadError(e.message || 'Failed to load categories'); }
@@ -34,16 +35,17 @@ export default function Categories() {
     e.preventDefault();
     setSaving(true); setError('');
     try {
-      if (modal === 'create') await api.post('/categories', form);
-      else await api.put(`/categories/${modal}`, form);
-      load(); closeModal();
-    } catch (err) { setError(err.message); }
+      const saved = modal === 'create' ? await api.post('/categories', form) : await api.put(`/categories/${modal}`, form);
+      closeModal();
+      await load();
+      setNotice(modal === 'create' ? `Category "${saved.name_en}" created.` : `Category "${saved.name_en}" updated.`);
+    } catch (err) { setError(err.message || 'Save failed'); }
     setSaving(false);
   };
 
   const del = async (id) => {
-    if (!window.confirm('Delete this category? Articles in it will become uncategorized.')) return;
-    try { await api.del(`/categories/${id}`); load(); } catch (e) { alert(e.message); }
+    if (!window.confirm('Delete this category? This cannot be undone.')) return;
+    try { await api.del(`/categories/${id}`); await load(); setNotice('Category deleted.'); } catch (e) { alert(e.message); }
   };
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -56,7 +58,8 @@ export default function Categories() {
         <button onClick={openCreate} style={{ background: P, color: '#fff', border: 'none', padding: '9px 18px', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>+ Add Category</button>
       </div>
 
-      {loadError && <div style={{ background: '#fff0f0', border: '1px solid #D31710', borderRadius: 8, padding: '10px 14px', marginBottom: 16, color: '#D31710', fontSize: 14 }}>Error: {loadError}</div>}
+      {notice && <div style={{ background: '#ecfdf5', border: '1px solid #059669', borderRadius: 8, padding: '10px 14px', marginBottom: 16, color: '#047857', fontSize: 14 }}>✓ {notice}</div>}
+      {loadError && <div style={{ background: '#fff0f0', border: '1px solid #D31710', borderRadius: 8, padding: '10px 14px', marginBottom: 16, color: '#D31710', fontSize: 14 }}>Error: {loadError} <button onClick={load} style={{ marginLeft: 10, border: 'none', background: 'none', color: '#D31710', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Retry</button></div>}
       <div style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 2px 8px rgba(93,0,150,0.07)' }}>
         {loading ? <div style={{ padding: 40, textAlign: 'center', color: P }}>Loading…</div> :
           cats.length === 0 ? <div style={{ padding: 40, textAlign: 'center', color: '#888' }}>No categories yet.</div> : (
@@ -77,7 +80,7 @@ export default function Categories() {
                     <td style={{ padding: '12px 16px', fontSize: 14, fontWeight: 600, color: '#1a1a2e' }}>{c.name_en}</td>
                     <td style={{ padding: '12px 16px', fontSize: 14, color: '#555' }}>{c.name_bn || '—'}</td>
                     <td style={{ padding: '12px 16px', fontSize: 12, color: '#888', fontFamily: 'monospace' }}>{c.slug}</td>
-                    <td style={{ padding: '12px 16px', fontSize: 14, color: '#555' }}>{c.article_count || 0}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 14, color: '#555' }}>{Number(c.article_count) || 0}</td>
                     <td style={{ padding: '12px 16px' }}>
                       <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 20, background: c.is_active ? '#d1fae5' : '#f3f4f6', color: c.is_active ? '#059669' : '#6b7280' }}>
                         {c.is_active ? 'Active' : 'Inactive'}
@@ -106,7 +109,7 @@ export default function Categories() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: '#444', display: 'block', marginBottom: 5 }}>Name (English) *</label>
-                  <input style={inp} required value={form.name_en} onChange={e => { set('name_en', e.target.value); if (modal === 'create') set('slug', autoSlug(e.target.value)); }} />
+                  <input style={inp} required value={form.name_en} placeholder="e.g. Sports" onChange={e => { set('name_en', e.target.value); if (modal === 'create') set('slug', autoSlug(e.target.value)); }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: '#444', display: 'block', marginBottom: 5 }}>Name (Bengali)</label>
@@ -114,8 +117,8 @@ export default function Categories() {
                 </div>
               </div>
               <div style={{ marginTop: 14 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#444', display: 'block', marginBottom: 5 }}>Slug *</label>
-                <input style={inp} required value={form.slug} onChange={e => set('slug', e.target.value)} />
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#444', display: 'block', marginBottom: 5 }}>Slug (auto-generated if empty)</label>
+                <input style={inp} value={form.slug} onChange={e => set('slug', e.target.value)} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px 100px', gap: 16, marginTop: 14 }}>
                 <div>

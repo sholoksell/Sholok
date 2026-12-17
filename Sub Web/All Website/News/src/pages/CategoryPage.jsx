@@ -4,10 +4,12 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { fetchNews } from '../utils/api';
 import { useInView } from '../hooks/useInView';
 
+import { parseDate, articleDate } from '../utils/date';
+
 function timeAgo(dateStr, isBn) {
   if (!dateStr) return isBn ? '' : '';
-  const dt = new Date(dateStr);
-  if (isNaN(dt.getTime())) return isBn ? '' : '';
+  const dt = parseDate(dateStr);
+  if (!dt) return '';
   const diffMs = Date.now() - dt.getTime();
   if (diffMs < 0) return isBn ? 'এইমাত্র' : 'Just now';
   const diff = Math.floor(diffMs / 60000);
@@ -36,7 +38,7 @@ function ArticleCard({ article, isBn, t, index }) {
         <div className="p-4 flex flex-col flex-1">
           <div className="flex items-center gap-2 mb-2">
             {article.is_breaking && <span className="badge-breaking text-[10px]">{t('sections.breakingNews')}</span>}
-            <span className={`text-gray-400 text-[11px] ${isBn ? 'font-bangla' : ''}`}>{timeAgo(article.published_at || article.publish_at || article.created_at, isBn)}</span>
+            <span className={`text-gray-400 text-[11px] ${isBn ? 'font-bangla' : ''}`}>{timeAgo(articleDate(article), isBn)}</span>
           </div>
           <h2 className={`font-semibold text-gray-900 dark:text-white leading-snug line-clamp-3 group-hover:text-primary-800 dark:group-hover:text-primary-300 transition-colors flex-1 ${isBn ? 'font-bangla text-sm' : 'text-sm font-editorial'}`}>
             {title}

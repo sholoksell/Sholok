@@ -2,6 +2,20 @@
 const router = require('express').Router();
 const pool = require('../db');
 
+// Older seeded articles store a bare file name ("news_1_wiki.jpg"); expose a working URL for every image.
+const absOrRooted = /^(https?:)?\/\/|^\/|^data:|^blob:/i;
+function fixImages(v) {
+  if (Array.isArray(v)) return v.map(fixImages);
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    for (const k of Object.keys(v)) {
+      if (k === 'featured_image' && typeof v[k] === 'string' && v[k].trim() && !absOrRooted.test(v[k].trim())) v[k] = '/news-uploads/' + v[k].trim().split('/').pop();
+      else if (v[k] && typeof v[k] === 'object') v[k] = fixImages(v[k]);
+    }
+  }
+  return v;
+}
+router.use((req, res, next) => { const j = res.json.bind(res); res.json = (d) => j(fixImages(d)); next(); });
+
 const BASE_FIELDS = `
   a.id, a.title_en, a.title_bn, a.slug, a.summary_en, a.summary_bn,
   a.featured_image, a.view_count, a.publish_at, a.created_at, a.is_featured, a.is_breaking,

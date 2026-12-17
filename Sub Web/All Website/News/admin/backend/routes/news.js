@@ -115,15 +115,21 @@ router.put('/:id', auth, async (req, res) => {
     const id = req.params.id;
     const {
       title_en, title_bn, summary_en, summary_bn, body_en, body_bn,
-      featured_image, category_id, author_id, source_id, source_url, source_credit,
+      featured_image, source_url, source_credit,
       status, is_featured, is_breaking, is_political, publish_at,
       meta_title, meta_description, meta_keywords, tags, slug: slugInput,
     } = req.body;
+    const b = req.body;
+
+    // the form sends '' for unset selects: MySQL rejects '' for integer columns
+    const nid = v => (v === '' || v === undefined || v === null ? null : v);
+    const category_id = nid(b.category_id), author_id = nid(b.author_id), source_id = nid(b.source_id);
 
     let newSlug = null;
     if (slugInput) newSlug = await uniqueSlug(slugify(slugInput), id);
 
-    const pubAt = status === 'published' ? (publish_at || new Date()) : publish_at;
+    // keep the original publish date when re-saving a published article; only set it when missing
+    const pubAt = publish_at || null;
 
     await pool.query(
       `UPDATE news_articles SET
@@ -131,7 +137,7 @@ router.put('/:id', auth, async (req, res) => {
        slug=COALESCE(?,slug),
        summary_en=COALESCE(?,summary_en), summary_bn=COALESCE(?,summary_bn),
        body_en=COALESCE(?,body_en), body_bn=COALESCE(?,body_bn),
-       featured_image=COALESCE(?,featured_image),
+       featured_image=CASE WHEN ? IS NULL THEN featured_image ELSE NULLIF(?, '') END,
        category_id=COALESCE(?,category_id), author_id=COALESCE(?,author_id),
        source_id=COALESCE(?,source_id), source_url=COALESCE(?,source_url),
        source_credit=COALESCE(?,source_credit), status=COALESCE(?,status),
@@ -142,13 +148,14 @@ router.put('/:id', auth, async (req, res) => {
        meta_keywords=COALESCE(?,meta_keywords), updated_by=?
        WHERE id=?`,
       [title_en, title_bn, newSlug, summary_en, summary_bn, body_en, body_bn,
-       featured_image, category_id, author_id, source_id, source_url, source_credit,
+       featured_image === undefined ? null : featured_image, featured_image === undefined ? null : featured_image, category_id, author_id, source_id, source_url, source_credit,
        status, is_featured != null ? (is_featured?1:0) : null,
        is_breaking != null ? (is_breaking?1:0) : null,
        is_political != null ? (is_political?1:0) : null,
        pubAt, meta_title, meta_description, meta_keywords,
        req.admin.id, id]
     );
+    await pool.query("UPDATE news_articles SET publish_at=NOW() WHERE id=? AND status='published' AND publish_at IS NULL", [id]);
     if (tags !== undefined) await saveTags(id, tags);
     const [[article]] = await pool.query('SELECT * FROM news_articles WHERE id=?', [id]);
     res.json(article);

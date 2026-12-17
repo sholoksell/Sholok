@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { articleDate } from '../utils/date';
 import { useLanguage } from '../i18n/LanguageContext';
 import { fetchArticle } from '../utils/api';
 
@@ -97,7 +98,7 @@ export default function ArticlePage() {
   const body = isBn && article.body_bn ? article.body_bn : article.body_en;
   const relTitle = (a) => isBn && a.title_bn ? a.title_bn : a.title_en;
   const mins = readingTime(body, isBn);
-  const publishDate = new Date(article.published_at || article.publish_at || article.created_at);
+  const publishDate = articleDate(article);
 
   return (
     <>
@@ -155,7 +156,7 @@ export default function ArticlePage() {
               )}
               <span className="flex items-center gap-1.5">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                {publishDate.toLocaleDateString(isBn ? 'bn-BD' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                {publishDate && publishDate.toLocaleDateString(isBn ? 'bn-BD' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
               </span>
               {mins && (
                 <span className="flex items-center gap-1.5">

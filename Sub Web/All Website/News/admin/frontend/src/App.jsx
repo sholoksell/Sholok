@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useState, useEffect, createContext, useContext } from 'react';
+import { useState, useEffect, createContext, useContext, Component } from 'react';
 import api from './api';
 import Login from './pages/Login';
 import Layout from './components/Layout';
@@ -12,6 +12,22 @@ import Media from './pages/Media';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
+
+class ErrorBoundary extends Component {
+  constructor(p) { super(p); this.state = { err: null }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err) { console.error('Admin page error:', err); }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div style={{ padding: 40, textAlign: 'center', color: '#D31710' }}>
+        <h3>Something went wrong on this page.</h3>
+        <p style={{ color: '#555', fontSize: 14 }}>{String(this.state.err.message || this.state.err)}</p>
+        <button onClick={() => window.location.reload()} style={{ padding: '8px 18px', border: 'none', borderRadius: 8, background: '#5D0096', color: '#fff', cursor: 'pointer' }}>Reload</button>
+      </div>
+    );
+  }
+}
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -36,13 +52,13 @@ export default function App() {
     <AuthCtx.Provider value={{ user, loading, login, logout }}>
       <Routes>
         <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
-        <Route path="/dashboard" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
-        <Route path="/news" element={<ProtectedRoute><Layout><NewsList /></Layout></ProtectedRoute>} />
-        <Route path="/news/create" element={<ProtectedRoute><Layout><NewsForm /></Layout></ProtectedRoute>} />
-        <Route path="/news/:id/edit" element={<ProtectedRoute><Layout><NewsForm /></Layout></ProtectedRoute>} />
-        <Route path="/categories" element={<ProtectedRoute><Layout><Categories /></Layout></ProtectedRoute>} />
-        <Route path="/authors" element={<ProtectedRoute><Layout><Authors /></Layout></ProtectedRoute>} />
-        <Route path="/media" element={<ProtectedRoute><Layout><Media /></Layout></ProtectedRoute>} />
+        <Route path="/dashboard" element={<ProtectedRoute><Layout><ErrorBoundary><Dashboard /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/news" element={<ProtectedRoute><Layout><ErrorBoundary><NewsList /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/news/create" element={<ProtectedRoute><Layout><ErrorBoundary><NewsForm /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/news/:id/edit" element={<ProtectedRoute><Layout><ErrorBoundary><NewsForm /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/categories" element={<ProtectedRoute><Layout><ErrorBoundary><Categories /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/authors" element={<ProtectedRoute><Layout><ErrorBoundary><Authors /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/media" element={<ProtectedRoute><Layout><ErrorBoundary><Media /></ErrorBoundary></Layout></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </AuthCtx.Provider>

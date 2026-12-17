@@ -4,10 +4,12 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { fetchLatest, fetchNews } from '../utils/api';
 import { useInView } from '../hooks/useInView';
 
+import { parseDate, articleDate } from '../utils/date';
+
 function timeAgo(dateStr, isBn) {
   if (!dateStr) return '';
-  const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return '';
+  const date = parseDate(dateStr);
+  if (!date) return '';
   const diff = Math.floor((Date.now() - date) / 60000);
   if (diff < 1) return isBn ? 'এইমাত্র' : 'Just now';
   if (diff < 60) return isBn ? `${diff} মিনিট আগে` : `${diff}m ago`;
@@ -36,7 +38,7 @@ function NewsCard({ article, isBn, t, large, delay }) {
           <div className="p-5">
             <div className="flex items-center gap-2 mb-2">
               <span className="badge-category text-xs">{article.category_name}</span>
-              <span className={`text-gray-400 text-xs ${isBn ? 'font-bangla' : ''}`}>{timeAgo(article.publish_at, isBn)}</span>
+              <span className={`text-gray-400 text-xs ${isBn ? 'font-bangla' : ''}`}>{timeAgo(articleDate(article), isBn)}</span>
             </div>
             <h3 className={`font-editorial font-bold text-gray-900 dark:text-white leading-snug mb-2 group-hover:text-primary-800 dark:group-hover:text-primary-300 transition-colors ${isBn ? 'font-bangla text-lg' : 'text-xl'}`}>
               {title}
@@ -66,7 +68,7 @@ function NewsCard({ article, isBn, t, large, delay }) {
             {title}
           </h3>
           <span className={`text-[11px] text-gray-400 mt-1.5 block ${isBn ? 'font-bangla' : ''}`}>
-            {timeAgo(article.publish_at, isBn)}
+            {timeAgo(articleDate(article), isBn)}
           </span>
         </div>
       </Link>

@@ -18,7 +18,7 @@ export default function Media() {
     setLoading(true);
     try {
       const r = await api.get(`/media?page=${p}&limit=${limit}`);
-      setMedia(r.media || []);
+      setMedia(r.items || r.media || []);
       setTotal(r.total || 0);
     } catch {}
     setLoading(false);
@@ -33,7 +33,7 @@ export default function Media() {
     try {
       for (const file of files) {
         const form = new FormData();
-        form.append('file', file);
+        form.append("image", file);
         await api.postForm('/media/upload', form);
       }
       setPage(1);

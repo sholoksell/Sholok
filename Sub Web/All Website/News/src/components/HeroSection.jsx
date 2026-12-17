@@ -4,10 +4,12 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { fetchFeatured, fetchLatest } from '../utils/api';
 import { useInView } from '../hooks/useInView';
 
+import { parseDate, articleDate } from '../utils/date';
+
 function timeAgo(dateStr, isBn) {
   if (!dateStr) return '';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '';
+  const d = parseDate(dateStr);
+  if (!d) return '';
   const diff = Math.floor((Date.now() - d) / 60000);
   if (diff < 1) return isBn ? 'এইমাত্র' : 'Just now';
   if (diff < 60) return isBn ? `${diff} মিনিট আগে` : `${diff}m ago`;
@@ -44,7 +46,7 @@ function FeaturedCard({ article, isBn, t }) {
           <div className="flex items-center gap-2 mb-3">
             <span className="badge-breaking text-xs">{t('sections.breakingNews')}</span>
             <span className={`text-white/60 text-xs ${isBn ? 'font-bangla' : ''}`}>
-              {timeAgo(article.publish_at, isBn)}
+              {timeAgo(articleDate(article), isBn)}
             </span>
           </div>
           <h2 className={`font-editorial font-bold text-white leading-tight mb-3 group-hover:underline underline-offset-4 ${isBn ? 'font-bangla text-2xl lg:text-3xl' : 'text-2xl lg:text-4xl'}`}>
@@ -85,7 +87,7 @@ function SecondaryCard({ article, isBn, t, index }) {
             {title}
           </h3>
           <span className={`text-[11px] text-gray-400 mt-1 block ${isBn ? 'font-bangla' : ''}`}>
-            {timeAgo(article.publish_at, isBn)}
+            {timeAgo(articleDate(article), isBn)}
           </span>
         </div>
       </Link>
