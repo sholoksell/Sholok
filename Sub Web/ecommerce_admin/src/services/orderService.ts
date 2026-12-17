@@ -38,7 +38,14 @@ export interface Order {
     state: string;
     zipCode: string;
     country: string;
+    area?: string;
+    division?: string;
+    landmark?: string;
+    deliveryInstructions?: string;
   };
+  deliveryInstructions?: string;
+  shipments?: { _id: string | number; shipmentNumber: string; status: string; courierName?: string | null; trackingNumber?: string | null }[];
+  shipmentCount?: number;
   deliveryAddress?: {
     fullName: string;
     phone: string;
@@ -55,7 +62,7 @@ export interface Order {
   courierName?: string;
   estimatedDeliveryDate?: string;
   adminNote?: string;
-  statusHistory?: { status: string; note?: string; date: string }[];
+  statusHistory?: { status: string; note?: string; date: string; updatedAt?: string }[];
   deliveredAt?: string;
   cancelledAt?: string;
   cancellationReason?: string;

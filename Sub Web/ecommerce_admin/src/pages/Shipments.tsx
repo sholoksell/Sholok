@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { Search, Package, Truck, CheckCircle, Clock, Eye, Edit, RefreshCw } from 'lucide-react';
+import { Search, Package, Truck, CheckCircle, Clock, Eye, Edit, RefreshCw, Trash2 } from 'lucide-react';
+import DeleteConfirmationDialog from '@/components/DeleteConfirmationDialog';
 
 interface Shipment {
   _id: string;
@@ -28,6 +29,10 @@ interface Shipment {
   createdAt: string;
   items?: any[];
   trackingEvents?: any[];
+  orderNumber?: string | null;
+  orderMissing?: boolean;
+  customerName?: string;
+  customerDetails?: string[];
 }
 
 interface Courier { _id: string; name: string; }
@@ -60,6 +65,8 @@ export default function Shipments() {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [updateShipment, setUpdateShipment] = useState<Shipment | null>(null);
   const [updateForm, setUpdateForm] = useState({ status: '', courier_id: '', courier_name: '', tracking_number: '', description: '' });
+  const [deleteTarget, setDeleteTarget] = useState<Shipment | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
 
@@ -107,10 +114,30 @@ export default function Shipments() {
     } catch (e: any) { toast.error(e.response?.data?.message || 'Error'); }
   };
 
+  const confirmDelete = async () => {
+    const target = deleteTarget;
+    if (!target || deleting) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/shipments/${target._id}`);
+      toast.success(`Shipment ${target.shipmentNumber} deleted`);
+    } catch (e: any) {
+      if (e.response?.status === 404) toast.info('That shipment was already deleted');
+      else toast.error(e.response?.data?.message || 'Failed to delete shipment');
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+      // refresh; step back a page if the last row of this page was removed
+      if (shipments.length === 1 && page > 1) setPage(p => p - 1); else fetchData();
+    }
+  };
+
   const filtered = shipments.filter(s =>
     !search ||
     s.shipmentNumber?.toLowerCase().includes(search.toLowerCase()) ||
     String(s.orderId).includes(search) ||
+    (s.orderNumber || '').toLowerCase().includes(search.toLowerCase()) ||
+    (s.customerName || '').toLowerCase().includes(search.toLowerCase()) ||
     s.trackingNumber?.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -171,7 +198,11 @@ export default function Shipments() {
                   {filtered.map(s => (
                     <TableRow key={s._id}>
                       <TableCell className="font-mono text-sm font-medium">{s.shipmentNumber}</TableCell>
-                      <TableCell>#{s.orderId}</TableCell>
+                      <TableCell>
+                        <span className="font-medium">{s.orderMissing ? `#${s.orderId}` : (s.orderNumber || `#${s.orderId}`)}</span>
+                        {s.orderMissing && <span className="block text-[10px] text-destructive">Order deleted</span>}
+                        {s.customerName && <span className="block text-xs text-muted-foreground">{s.customerName}</span>}
+                      </TableCell>
                       <TableCell><Badge variant="outline">{s.sourceType}{s.sourceLabel ? ` · ${s.sourceLabel}` : ''}</Badge></TableCell>
                       <TableCell><Badge className={statusConfig[s.status]?.className || 'bg-muted text-muted-foreground'}>{statusConfig[s.status]?.label || s.status}</Badge></TableCell>
                       <TableCell className="text-sm">{s.courierName || '—'}</TableCell>
@@ -181,6 +212,7 @@ export default function Shipments() {
                         <div className="flex items-center gap-2">
                           <Button size="sm" variant="outline" onClick={() => openView(s)}><Eye className="w-3 h-3" /></Button>
                           <Button size="sm" variant="outline" onClick={() => openUpdate(s)}><Edit className="w-3 h-3" /></Button>
+                          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" title="Delete shipment" aria-label={`Delete shipment ${s.shipmentNumber}`} onClick={() => setDeleteTarget(s)}><Trash2 className="w-3 h-3" /></Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -207,7 +239,7 @@ export default function Shipments() {
           {viewShipment && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4 text-sm">
-                <div><span className="text-muted-foreground">{t('order')}:</span> <span className="font-medium">#{viewShipment.orderId}</span></div>
+                <div><span className="text-muted-foreground">{t('order')}:</span> <span className="font-medium">{viewShipment.orderNumber || `#${viewShipment.orderId}`}</span></div>
                 <div><span className="text-muted-foreground">{t('status')}:</span> <Badge className={statusConfig[viewShipment.status]?.className}>{statusConfig[viewShipment.status]?.label}</Badge></div>
                 <div><span className="text-muted-foreground">{t('courier')}:</span> <span>{viewShipment.courierName || '—'}</span></div>
                 <div><span className="text-muted-foreground">{t('tracking')}:</span> <span className="font-mono">{viewShipment.trackingNumber || '—'}</span></div>
@@ -215,6 +247,12 @@ export default function Shipments() {
                 <div><span className="text-muted-foreground">{t('deliveryCharge')}:</span> <span>৳{viewShipment.deliveryCharge}</span></div>
                 <div><span className="text-muted-foreground">{t('eta')}:</span> <span>{viewShipment.estimatedDaysMin}–{viewShipment.estimatedDaysMax} {t('days')}</span></div>
               </div>
+              {viewShipment.customerDetails && viewShipment.customerDetails.length > 0 && (
+                <div className="rounded-lg border border-border p-3" data-testid="shipment-customer-details">
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Customer Details</p>
+                  {viewShipment.customerDetails.map((line, i) => <p key={i} className={i === 0 ? 'font-semibold text-sm' : 'text-xs text-muted-foreground'}>{line}</p>)}
+                </div>
+              )}
               {viewShipment.items && viewShipment.items.length > 0 && (
                 <div>
                   <p className="font-medium mb-2">{t('items')} ({viewShipment.items.length})</p>
@@ -239,6 +277,14 @@ export default function Shipments() {
           )}
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmationDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        onConfirm={confirmDelete}
+        title="Delete this shipment?"
+        description={deleteTarget ? `Shipment ${deleteTarget.shipmentNumber}${deleteTarget.orderNumber ? ` (order ${deleteTarget.orderNumber})` : ''} and its items and tracking history will be removed. The order itself is not affected. This cannot be undone.` : ''}
+      />
 
       {/* Update Status Dialog */}
       <Dialog open={updateOpen} onOpenChange={setUpdateOpen}>

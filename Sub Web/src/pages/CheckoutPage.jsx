@@ -379,10 +379,10 @@ const CheckoutPage = () => {
     placeOrderLock.current = true;
     try {
       setLoading(true);
-      const fullAddress = [buildingAddr, colonyAddr, streetAddr].filter(Boolean).join(', ');
+      // House/Road, Landmark and Delivery Instructions are sent as separate fields so the admin can show each correctly.
       const orderData = {
         items: selectedItems.map(item => ({ productId: item._id || item.productId, productName: item.name, name: item.name, quantity: item.quantity, price: item.price, image: item.image || '', total: item.price * item.quantity })),
-        shippingAddress: { name: fullName, phone, street: fullAddress, city: district, state: areaName || district, country: 'Bangladesh', division, areaId: selectedAreaObj?._id || null, areaName: areaName || null, label: addressLabel },
+        shippingAddress: { name: fullName, phone, street: buildingAddr.trim(), landmark: colonyAddr.trim() || null, deliveryInstructions: streetAddr.trim() || null, city: district, state: areaName || district, country: 'Bangladesh', division, areaId: selectedAreaObj?._id || null, areaName: areaName || null, label: addressLabel },
         paymentMethod: paymentMethod === 'cod' ? 'cod' : 'online',
         subtotal, shippingCost: effectiveShipping, deliveryCharge: effectiveShipping,
         discount: couponDiscount + bundleSavings, total, couponCode: appliedCoupon?.code,

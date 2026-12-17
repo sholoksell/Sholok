@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { orderApi, Order } from '@/services/orderService';
 import api from '@/lib/axios';
+import { customerDetailsLines, customerDetailsHtml, escapeHtml, deliveryInstructionsOf } from '@/lib/customerDetails';
+import { CustomerDetailsBlock, DeliveryInstructionsBlock } from '@/components/orders/CustomerDetails';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -176,6 +178,7 @@ interface Shipment {
 export default function OrderDetails() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
@@ -298,11 +301,11 @@ export default function OrderDetails() {
         trackingNumber: r.trackingNumber || '—',
         dispatchDate: r.dispatchDate ? fmtDate(r.dispatchDate) : '—',
         eta: r.estimatedDeliveryDate ? fmtDate(r.estimatedDeliveryDate) : '—',
-        destination: [shippingAddress?.city, shippingAddress?.state].filter(Boolean).join(', ') || '—',
+        destination: [shippingAddress?.area, shippingAddress?.city].filter(Boolean).join(', ') || '—',
         products: (r.items || []).length > 0
           ? r.items.map((it: any) => ({ name: it.product_name || it.productName || '—', qty: it.quantity || 1, sku: it.sku || '—', warehouse: it.warehouse || it.fulfillmentSource || '' }))
           : items.map(i => ({ name: i.productName, qty: i.quantity, sku: (i as any).sku || '—', warehouse: (i as any).warehouse || '' })),
-        weight: r.weight || r.weight_kg ? `${r.weight || r.weight_kg} KG` : undefined,
+        weight: (r.totalWeightKg || r.weight || r.weight_kg) ? `${r.totalWeightKg || r.weight || r.weight_kg} KG` : undefined,
         packages: r.packages || r.packageCount ? `${r.packages || r.packageCount} Package${(r.packages || r.packageCount) === 1 ? '' : 's'}` : undefined,
         deliveryCharge: r.deliveryCharge || r.delivery_charge || 0,
         warehouse: r.warehouse || r.fulfillmentSource || r.vendorName || '',
@@ -315,6 +318,15 @@ export default function OrderDetails() {
       setShipments([]);
     }
   };
+
+  // Orders list "Create Shipment" links here so there is a single (latest) Create Shipment form.
+  useEffect(() => {
+    if (!order || searchParams.get('createShipment') !== '1') return;
+    setCreateShipForm({ ...defaultShipForm(), selectedItems: order.items.map((_, i) => i) });
+    setCreateShipOpen(true);
+    const next = new URLSearchParams(searchParams); next.delete('createShipment');
+    setSearchParams(next, { replace: true });
+  }, [order]);
 
   // ── Mutations ────────────────────────────────────────────────────────────
 
@@ -369,7 +381,7 @@ export default function OrderDetails() {
     setAddrDivision(foundDiv);
     const foundDist = foundDiv ? (getDistricts(foundDiv).find(d => d === a?.city) || '') : '';
     setAddrDistrict(foundDist);
-    setAddrArea('');
+    setAddrArea((a as any)?.area || '');
     setAddrType('HOME');
     setEditAddrForm({ name, phone, street: a?.street || '', city: a?.city || '', state: a?.state || '', zipCode: a?.zipCode || '', country: 'Bangladesh' });
     setEditAddrOpen(true);
@@ -442,20 +454,29 @@ export default function OrderDetails() {
   };
 
   const handleCreateShipment = async () => {
-    if (!order) return;
+    if (!order || createShipLoading) return;
     if (!createShipForm.courierName.trim()) { toast.error('Courier name is required'); return; }
+    if (createShipForm.selectedItems.length === 0) { toast.error('Select at least one product'); return; }
+    const weight = shipWeight.trim() === '' ? null : Number(shipWeight);
+    if (weight !== null && (!isFinite(weight) || weight <= 0)) { toast.error('Enter a valid shipment weight'); return; }
     setCreateShipLoading(true);
     try {
       const items = createShipForm.selectedItems.map(idx => {
-        const it = order.items[idx];
-        return { product_id: it.productId || null, product_name: it.productName, quantity: it.quantity, weight_kg: 0.5 };
+        const it: any = order.items[idx];
+        const pid = it.productId && typeof it.productId === 'object' ? it.productId._id : it.productId;
+        return { order_item_id: it._id || null, product_id: pid || null, product_name: it.productName, quantity: it.quantity, weight_kg: weight !== null ? weight / createShipForm.selectedItems.length : 0.5 };
       });
+      const sourceType = shipType.startsWith('Vendor') ? 'vendor' : shipType.startsWith('Third') ? 'third_party' : 'warehouse';
       await api.post('/shipments', {
         order_id: order._id,
+        source_type: sourceType,
+        source_label: shipFulfillmentSource,
         courier_name: createShipForm.courierName,
         tracking_number: createShipForm.trackingNumber || null,
         dispatch_date: createShipForm.dispatchDate || null,
+        delivery_date: createShipForm.dispatchDate || null,
         estimated_delivery_date: createShipForm.estimatedDeliveryDate || null,
+        total_weight_kg: weight,
         notes: createShipForm.notes || null,
         items,
       });
@@ -521,14 +542,11 @@ export default function OrderDetails() {
     if (!order) return;
     const shp = shipments[0];
     const addr = order.shippingAddress;
-    const addrLines = [
-      addr?.street,
-      addr?.city && `District: ${addr.city}`,
-      addr?.state && `Area: ${addr.state}`,
-      addr?.zipCode && `Postcode: ${addr.zipCode}`,
-    ].filter(Boolean).join('<br>');
+    const shipTo = customerDetailsHtml(addr as any, customerName());
+    const instr = deliveryInstructionsOf(addr, order);
+    const instrHtml = instr ? `<div class="section"><div class="label">Delivery Instructions</div><p>${escapeHtml(instr).replace(/\r?\n/g, '<br>')}</p></div>` : '';
     const rows = (shp ? shp.products : order.items.map(i => ({ name: i.productName, qty: i.quantity })))
-      .map((p, i) => `<tr><td>${i+1}</td><td>${p.name}</td><td>${p.qty}</td></tr>`)
+      .map((p, i) => `<tr><td>${i+1}</td><td>${escapeHtml(p.name)}</td><td>${p.qty}</td></tr>`)
       .join('');
     const html = `<!DOCTYPE html><html><head><title>Packing Slip — ${order.orderNumber}</title>
 <style>body{font-family:sans-serif;max-width:600px;margin:30px auto;padding:20px;color:#111}
@@ -541,15 +559,15 @@ th,td{border:1px solid #ddd;padding:8px 10px;text-align:left}th{background:#f5f5
 <div class="no-print"><button onclick="window.print()">🖨️ Print</button></div>
 <div class="header"><div class="logo">SHOLOK</div><div style="text-align:right"><h2 style="margin:0">PACKING SLIP</h2><p style="color:#666">#${order.orderNumber}</p></div></div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
-<div><div class="label">Ship To</div>
-<p><strong>${addr?.name || (order.customerId as any)?.name || '—'}</strong></p>
-<p>${addr?.phone || ''}</p><p>${addrLines}</p></div>
+<div><div class="label">Customer Details</div>
+${shipTo}</div>
 <div><div class="label">Order Details</div>
 <p>Order: <strong>#${order.orderNumber}</strong></p>
 <p>Date: ${new Date(order.createdAt).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}</p>
 ${shp ? `<p>Courier: <strong>${shp.courier}</strong></p><p>Tracking: <strong>${shp.trackingNumber}</strong></p>` : ''}
 </div></div>
 <table><thead><tr><th>#</th><th>Product</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table>
+${instrHtml}
 <p style="margin-top:24px;font-size:12px;color:#999;border-top:1px solid #eee;padding-top:12px">Thank you for shopping with Sholok! · support@sholok.com</p>
 </body></html>`;
     const w = window.open('', '_blank');
@@ -560,8 +578,7 @@ ${shp ? `<p>Courier: <strong>${shp.courier}</strong></p><p>Tracking: <strong>${s
     if (!order) return;
     const shp = shipments[0];
     const addr = order.shippingAddress;
-    const toName = addr?.name || (order.customerId as any)?.name || '—';
-    const toAddr = [addr?.street, addr?.state, addr?.city].filter(Boolean).join(', ');
+    const toLines = customerDetailsLines(addr as any, customerName());
     const html = `<!DOCTYPE html><html><head><title>Shipping Label — ${order.orderNumber}</title>
 <style>body{font-family:sans-serif;margin:0;padding:20px;color:#111}
 .label-box{border:2px solid #000;max-width:400px;padding:0;border-radius:4px;margin:0 auto}
@@ -575,10 +592,7 @@ ${shp ? `<p>Courier: <strong>${shp.courier}</strong></p><p>Tracking: <strong>${s
 <div class="label-box">
 <div class="from"><strong>FROM: SHOLOK</strong><br>support@sholok.com<br>Bangladesh</div>
 <div class="to"><h2>TO:</h2>
-<p style="margin:0;font-size:16px;font-weight:700">${toName}</p>
-<p style="margin:4px 0;font-size:13px">${addr?.phone || ''}</p>
-<p style="margin:4px 0;font-size:13px">${toAddr}</p>
-${addr?.zipCode ? `<p style="margin:4px 0;font-size:13px">Postcode: ${addr.zipCode}</p>` : ''}
+${toLines.map((l, i) => i === 0 ? `<p style="margin:0;font-size:16px;font-weight:700">${escapeHtml(l.text)}</p>` : `<p style="margin:4px 0;font-size:13px">${escapeHtml(l.text)}</p>`).join('')}
 </div>
 <div class="barcode">| ${order.orderNumber} |</div>
 <div class="footer">
@@ -760,7 +774,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
             <CardHeader className="pb-3">
               <div className="flex justify-between items-center">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-primary" /> Delivery Address
+                  <MapPin className="w-4 h-4 text-primary" /> Customer Details
                 </CardTitle>
                 <Button size="sm" variant="outline" onClick={openEditAddr}>
                   <Edit className="w-3 h-3 mr-1" /> Edit
@@ -768,22 +782,13 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               </div>
             </CardHeader>
             <CardContent className="text-sm space-y-1.5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2">
                 <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center flex-shrink-0">
                   <MapPin className="w-4 h-4 text-red-500" />
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Recipient</p>
-                  <p className="font-semibold">{addr?.name || customerName()}</p>
-                </div>
+                <CustomerDetailsBlock address={addr} fallbackName={customerName()} className="space-y-0.5" />
               </div>
-              {addr?.phone && <p className="text-muted-foreground text-xs pl-10 flex items-center gap-1"><Phone className="w-3 h-3" /> {addr.phone}</p>}
-              {addr?.street && <p className="text-xs text-muted-foreground pl-10">{addr.street}</p>}
-              {(addr as any)?.area && <p className="text-xs text-muted-foreground pl-10">Area: {(addr as any).area}</p>}
-              {addr?.city && <p className="text-xs text-muted-foreground pl-10">City / District: {addr.city}</p>}
-              {addr?.state && <p className="text-xs text-muted-foreground pl-10">Division: {addr.state}</p>}
-              {(addr as any)?.addressType && <p className="text-xs text-muted-foreground pl-10">Label: {(addr as any).addressType}</p>}
-              {addr?.zipCode && <p className="text-xs text-muted-foreground pl-10">Postcode: {addr.zipCode}</p>}
+              <DeliveryInstructionsBlock text={deliveryInstructionsOf(addr, order)} className="pl-10 pt-2" />
               {addr?.city && (
                 <div className="mt-2 ml-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-xs font-semibold text-green-700 dark:text-green-300">
                   <CheckCircle className="w-3 h-3" /> Delivery Area Covered
@@ -1000,24 +1005,34 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
           {/* Order Timeline */}
           {(() => {
-            const historyEvents = [...(order.statusHistory || [])].reverse().map(h => ({
-              title: h.status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+            // Timeline = the order's creation + EVERY recorded status change (oldest -> newest), shown newest first.
+            // History is only ever appended to; earlier events must never disappear when the status changes.
+            const hist = (order.statusHistory || []).map((h: any) => ({
+              status: h.status as string,
+              title: h.status.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
               note: h.note || '',
-              date: h.date,
+              date: h.date || h.updatedAt || order.createdAt,
             }));
+            const hasCreatedRow = hist.length > 0 && hist[0].status === 'pending';
+            const chronological: { title: string; note: string; date: string }[] = [];
+            if (hasCreatedRow) {
+              const first = hist.shift()!;
+              chronological.push({ title: 'Order Created', note: first.note && first.note !== 'Order placed' ? first.note : 'Customer placed the order.', date: first.date });
+            } else {
+              chronological.push({ title: 'Order Created', note: 'Customer placed the order.', date: order.createdAt });
+              if (hist.length === 0 && order.status !== 'pending') {
+                chronological.push({ title: 'Order Confirmed', note: 'Order was confirmed by the system.', date: order.createdAt });
+              }
+            }
+            hist.forEach(h => chronological.push({ title: h.title, note: h.note, date: h.date }));
             const shipEvents: { title: string; note: string; date: string }[] = [];
             shipments.filter(s => s.status === 'Delivered').forEach(s => {
-              shipEvents.push({ title: `${s.id} Delivered`, note: `${s.type} shipment successfully delivered.`, date: order.createdAt });
+              shipEvents.push({ title: `${s.id} Delivered`, note: `${s.type} shipment successfully delivered.`, date: order.deliveredAt || order.updatedAt || order.createdAt });
             });
-            if (shipments.length > 0 && historyEvents.length === 0) {
+            if (shipments.length > 0 && hist.length === 0) {
               shipEvents.push({ title: `${shipments.length} Shipment${shipments.length !== 1 ? 's' : ''} Created`, note: 'Order products were divided into shipments based on fulfillment source.', date: order.createdAt });
             }
-            const baseEvents: { title: string; note: string; date: string }[] = [];
-            if (historyEvents.length === 0) {
-              if (order.status !== 'pending') baseEvents.push({ title: 'Order Confirmed', note: 'Order was confirmed by the system.', date: order.createdAt });
-              baseEvents.push({ title: 'Order Created', note: 'Customer placed the order.', date: order.createdAt });
-            }
-            const allEvents = historyEvents.length > 0 ? historyEvents : [...shipEvents, ...baseEvents];
+            const allEvents = (order.statusHistory || []).length === 0 ? [...shipEvents, ...chronological.reverse()] : chronological.reverse();
             return (
               <Card className="glass-card border-border">
                 <CardHeader className="pb-3">
@@ -1772,7 +1787,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <div className="space-y-2.5">
                 {[
                   { label: 'Recipient', value: addr?.name || customerName() },
-                  { label: 'Address', value: [addr?.street, addr?.area && `Area: ${(addr as any).area}`, addr?.city && `City / District: ${addr.city}`, addr?.state && `Division: ${addr.state}`, addr?.zipCode && `Postcode: ${addr.zipCode}`, (addr as any)?.addressType && `Label: ${(addr as any).addressType}`].filter(Boolean).join('\n') },
+                  { label: 'Address', value: customerDetailsLines(addr as any).filter(l => ['address','location','division','landmark'].includes(l.key)).map(l => l.text).join('\n') || '—' },
                   { label: 'Current Order', value: `#${order.orderNumber}` },
                   { label: 'Order Status', value: sCfg.label },
                 ].map(({ label, value }) => (
@@ -1823,15 +1838,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div className="border border-border rounded-lg p-3">
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Customer Details</p>
-                  <p className="font-semibold">{addr?.name || customerName()}</p>
-                  {typeof order.customerId === 'object' && order.customerId && (
-                    <p className="text-xs text-muted-foreground">Customer ID: {(order.customerId as any)._id || '—'}</p>
-                  )}
-                  <p className="text-xs mt-1">
-                    {[addr?.street, (addr as any)?.area && `Area: ${(addr as any).area}`, addr?.city && `City / District: ${addr.city}, Division: ${addr?.state}`, (addr as any)?.addressType && `Label: ${(addr as any).addressType}`].filter(Boolean).join('\n')}
-                  </p>
-                  <p className="text-xs mt-0.5">Bangladesh</p>
-                  <p className="text-xs mt-0.5">{addr?.phone}</p>
+                  <CustomerDetailsBlock address={addr} fallbackName={customerName()} className="space-y-0.5" textClassName="text-xs" />
                 </div>
                 <div className="border border-border rounded-lg p-3">
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Invoice Details</p>
@@ -1877,6 +1884,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
               {/* T&C + Totals */}
               <div className="grid grid-cols-2 gap-6">
                 <div>
+                  <DeliveryInstructionsBlock text={deliveryInstructionsOf(addr, order)} className="mb-4" />
                   <p className="font-semibold text-sm mb-2">Terms &amp; Conditions</p>
                   <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
                     <li>This is a system-generated invoice.</li>

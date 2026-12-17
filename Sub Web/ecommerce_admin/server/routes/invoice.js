@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const { getDivisionMaps, normalizeAddress, customerDetailsHtml, instructionsHtml, esc } = require('../lib/customerDetails');
 
 router.get('/:orderNumber', async (req, res) => {
   try {
@@ -35,16 +36,9 @@ router.get('/:orderNumber', async (req, res) => {
     const dateStr = orderDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) +
       ' · ' + orderDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 
-    const name = order.delivery_full_name || order.shipping_name || order.customer_name || '';
-    const phone = order.delivery_phone || order.shipping_phone || order.customer_phone || '';
-    const line1 = order.delivery_address_line1 || order.shipping_street || '';
-    const line2 = order.delivery_address_line2 || '';
-    const city = order.delivery_city || order.shipping_city || '';
-    const area = order.delivery_area || '';
-    const state = order.shipping_state || '';
-    const country = order.shipping_country || 'Bangladesh';
-
-    const addrLine2 = [area, city, state].filter(Boolean).join(', ');
+    const addr = normalizeAddress(order, await getDivisionMaps());
+    const customerBlock = customerDetailsHtml(addr, order.customer_name || '');
+    const instructionsBlock = instructionsHtml(addr.deliveryInstructions);
 
     const paymentLabel = (order.payment_method || 'cash_on_delivery')
       .replace(/_/g, ' ')
@@ -127,6 +121,8 @@ router.get('/:orderNumber', async (req, res) => {
   .bold { font-weight: 700; }
 
   .bottom { padding: 20px 40px 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .instructions { margin-bottom: 16px; }
+  .instructions p { color: #374151; font-size: 12px; line-height: 1.7; word-break: break-word; }
   .terms h4 { font-size: 12px; font-weight: 700; color: #374151; margin-bottom: 10px; }
   .terms ul { padding-left: 16px; }
   .terms ul li { color: #6b7280; font-size: 12px; line-height: 1.9; }
@@ -168,11 +164,7 @@ router.get('/:orderNumber', async (req, res) => {
   <div class="boxes">
     <div class="box">
       <div class="box-label">Customer Details</div>
-      <p><strong>${name}</strong></p>
-      ${line1 ? `<p>${line1}${line2 ? ', ' + line2 : ''}</p>` : ''}
-      ${addrLine2 ? `<p>${addrLine2}, ${country}</p>` : `<p>${country}</p>`}
-      ${phone ? `<p>Phone: ${phone}</p>` : ''}
-      ${order.customer_email ? `<p>${order.customer_email}</p>` : ''}
+      ${customerBlock}
     </div>
     <div class="box">
       <div class="box-label">Invoice Details</div>
@@ -210,6 +202,7 @@ router.get('/:orderNumber', async (req, res) => {
   <!-- Bottom: Terms + Totals -->
   <div class="bottom">
     <div class="terms">
+      ${instructionsBlock ? `<div class="instructions"><h4>Delivery Instructions</h4><p>${instructionsBlock}</p></div>` : ''}
       <h4>Terms &amp; Conditions</h4>
       <ul>
         <li>This is a system-generated invoice.</li>

@@ -4,6 +4,8 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { orderApi, Order } from '@/services/orderService';
 import { customerApi, Customer } from '@/services/customerService';
 import api from '@/lib/axios';
+import { deliveryInstructionsOf } from '@/lib/customerDetails';
+import { CustomerDetailsBlock, DeliveryInstructionsBlock } from '@/components/orders/CustomerDetails';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -150,15 +152,7 @@ export default function Orders() {
       if (statusFilter !== 'all' && o.status !== statusFilter) return false;
       if (paymentFilter !== 'all' && o.paymentStatus !== paymentFilter) return false;
       if (shipmentFilter !== 'all') {
-        const ex = o as any;
-        const hasTracking = ex.courierName || ex.trackingNumber;
-        const smap: Record<string, string> = {
-          delivered: 'Delivered', shipped: 'In Transit', out_for_delivery: 'Out for Delivery',
-          processing: 'Processing', confirmed: 'Preparing', pending: 'Pending',
-          cancelled: 'Cancelled', refunded: 'Returned',
-        };
-        const derived = hasTracking ? (smap[o.status] || 'Pending') : 'Not Created';
-        if (derived !== shipmentFilter) return false;
+        if (getShipmentInfo(o).status !== shipmentFilter) return false;
       }
       if (search) {
         const q = search.toLowerCase();
@@ -181,15 +175,17 @@ export default function Orders() {
   const cancelledOrders = orders.filter(o => o.status === 'cancelled' || o.status === 'refunded').length;
   const totalRevenue = orders.reduce((s, o) => s + (o.total || 0), 0);
 
+  // Shipment state comes from the shipments table (not from courier/tracking columns on the order),
+  // so a shipment that exists is always detected. "Not Created" only when the order has no shipment.
+  const fmtShipStatus = (v: string) => (v || 'pending').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const getShipmentInfo = (order: Order) => {
-    const ex = order as any;
-    if (!ex.courierName && !ex.trackingNumber) return { status: 'Not Created', partner: '—' };
-    const smap: Record<string, string> = {
-      delivered: 'Delivered', shipped: 'In Transit', out_for_delivery: 'Out for Delivery',
-      processing: 'Processing', confirmed: 'Preparing', pending: 'Pending',
-      cancelled: 'Cancelled', refunded: 'Returned',
-    };
-    return { status: smap[order.status] || 'Pending', partner: ex.courierName || 'Not Assigned' };
+    const all = order.shipments || [];
+    if (all.length === 0) return { status: 'Not Created', partner: '—' };
+    const active = all.filter(s => (s.status || '').toLowerCase() !== 'cancelled');
+    const pool = active.length ? active : all;
+    const latest = pool[pool.length - 1];
+    const partners = [...new Set(pool.map(s => s.courierName).filter(Boolean))] as string[];
+    return { status: fmtShipStatus(latest.status), partner: partners.length ? partners.join(', ') : 'Not Assigned' };
   };
 
   // ── Existing action handlers (unchanged) ────────────────────────────────────
@@ -212,12 +208,13 @@ export default function Orders() {
   };
 
   const handleDelete = async (orderId: string) => {
-    if (!confirm('Delete this order?')) return;
+    const shipCount = orders.find(o => o._id === orderId)?.shipmentCount || 0;
+    if (!confirm(`Delete this order${shipCount ? ` and its ${shipCount} shipment${shipCount !== 1 ? 's' : ''}` : ''}? This cannot be undone.`)) return;
     try {
       await orderApi.delete(orderId);
       toast.success('Order deleted');
       setOrders(prev => prev.filter(o => o._id !== orderId));
-    } catch { toast.error('Failed to delete order'); }
+    } catch (e: any) { toast.error(e?.response?.data?.message || 'Failed to delete order'); }
   };
 
   const loadShipmentsForOrder = async (orderId: string, orderItems: Order['items'], shippingAddress: Order['shippingAddress']) => {
@@ -396,13 +393,10 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
   // ── Create Shipment ──────────────────────────────────────────────────────────
 
+  // One Create Shipment form for the whole admin: the order page (latest form).
   const openCreateShipmentDialog = () => {
     if (!viewOrder) return;
-    setCreateShipForm({
-      ...defaultShipForm(),
-      selectedItems: viewOrder.items.map((_, idx) => idx),
-    });
-    setCreateShipOpen(true);
+    navigate(`/orders/${viewOrder._id}?createShipment=1`);
   };
 
   const handleCreateShipment = async () => {
@@ -471,7 +465,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
 
   const handleBulkAction = async (action: string, value?: string) => {
     if (selected.length === 0) { toast.error('No orders selected'); return; }
-    if (!confirm(`Apply action to ${selected.length} orders?`)) return;
+    if (!confirm(action === 'delete' ? `Delete ${selected.length} order${selected.length !== 1 ? 's' : ''} and their shipments? This cannot be undone.` : `Apply action to ${selected.length} orders?`)) return;
     try {
       if (action === 'delete') {
         await orderApi.bulkAction(selected, 'delete');
@@ -487,7 +481,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
         toast.success(`Payment status updated for ${selected.length} orders`);
       }
       setSelected([]);
-    } catch { toast.error('Bulk action failed'); }
+    } catch (e: any) { toast.error(e?.response?.data?.message || 'Bulk action failed'); }
   };
 
   const handleExportCsv = async () => {
@@ -900,24 +894,17 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                     {/* Delivery Address */}
                     <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
                       <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-                        <h3 className="font-bold text-sm">Delivery Address</h3>
+                        <h3 className="font-bold text-sm">Customer Details</h3>
                       </div>
                       <div className="p-5 space-y-3">
-                        <div className="flex items-start gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-base">📍</div>
-                          <div>
-                            <span className="block text-xs text-muted-foreground mb-0.5">Recipient</span>
-                            <span className="font-bold text-sm">{viewOrder.shippingAddress?.name || (viewOrder.customerId as any)?.name || '—'}</span>
-                          </div>
-                        </div>
                         {viewOrder.shippingAddress ? (
-                          <p className="text-sm text-muted-foreground leading-relaxed pl-0">
-                            {viewOrder.shippingAddress.phone && <>{viewOrder.shippingAddress.phone}<br /></>}
-                            {viewOrder.shippingAddress.street && <>{viewOrder.shippingAddress.street}<br /></>}
-                            {viewOrder.shippingAddress.city && <>District: {viewOrder.shippingAddress.city}<br /></>}
-                            {viewOrder.shippingAddress.state && <>Area: {viewOrder.shippingAddress.state}<br /></>}
-                            {viewOrder.shippingAddress.zipCode && <>Postcode: {viewOrder.shippingAddress.zipCode}</>}
-                          </p>
+                          <div className="flex items-start gap-3">
+                            <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-base">📍</div>
+                            <div>
+                              <CustomerDetailsBlock address={viewOrder.shippingAddress} fallbackName={(viewOrder.customerId as any)?.name || ''} className="space-y-0.5" textClassName="text-sm text-muted-foreground" />
+                              <DeliveryInstructionsBlock text={deliveryInstructionsOf(viewOrder.shippingAddress, viewOrder)} className="pt-2" />
+                            </div>
+                          </div>
                         ) : <p className="text-sm text-muted-foreground">No address on file</p>}
                         <span className="inline-flex px-2.5 py-1 rounded-md bg-primary/10 text-primary text-xs font-bold">✓ Delivery Area Covered</span>
                         <div className="pt-1">
@@ -1074,7 +1061,7 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
                         <div className="absolute left-1.5 top-2 bottom-2 w-px bg-border" />
                         {[
                           { status: 'Order Created', date: viewOrder.createdAt, note: 'Customer placed the order.' },
-                          ...((viewOrder as any).statusHistory || []),
+                          ...((viewOrder as any).statusHistory || []).filter((h: any, i: number) => !(i === 0 && h.status === 'pending')),
                         ].sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
                           .map((h: any, i: number, arr: any[]) => (
                             <div key={i} className={`relative ${i < arr.length - 1 ? 'pb-5' : ''}`}>
@@ -1633,82 +1620,6 @@ ${shp ? `<span>${shp.courier} · ${shp.trackingNumber}</span>` : '<span>Sholok F
         </DialogContent>
       </Dialog>
 
-      {/* ── Create Shipment Modal ─────────────────────────────────────────────── */}
-      <Dialog open={createShipOpen} onOpenChange={setCreateShipOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Truck className="w-4 h-4" /> Create Shipment — {viewOrder?.orderNumber}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 text-sm">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Courier / Delivery Partner *</label>
-                <Input
-                  value={createShipForm.courierName}
-                  onChange={e => setCreateShipForm(f => ({ ...f, courierName: e.target.value }))}
-                  placeholder="e.g. Pathao, RedX, Steadfast"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Tracking Number</label>
-                <Input
-                  value={createShipForm.trackingNumber}
-                  onChange={e => setCreateShipForm(f => ({ ...f, trackingNumber: e.target.value }))}
-                  placeholder="Optional tracking ID"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Dispatch Date</label>
-                <Input type="date" value={createShipForm.dispatchDate} onChange={e => setCreateShipForm(f => ({ ...f, dispatchDate: e.target.value }))} />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Est. Delivery Date</label>
-                <Input type="date" value={createShipForm.estimatedDeliveryDate} onChange={e => setCreateShipForm(f => ({ ...f, estimatedDeliveryDate: e.target.value }))} />
-              </div>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1.5">Items in this Shipment</label>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto border border-border rounded-lg p-2">
-                {viewOrder?.items.map((item, idx) => (
-                  <label key={idx} className="flex items-center gap-2 p-2 rounded hover:bg-muted/30 cursor-pointer">
-                    <Checkbox
-                      checked={createShipForm.selectedItems.includes(idx)}
-                      onCheckedChange={() => toggleShipItem(idx)}
-                    />
-                    <span className="flex-1 text-xs">{item.productName}{item.variantName ? ` — ${item.variantName}` : ''}</span>
-                    <span className="text-xs text-muted-foreground font-semibold">Qty: {item.quantity}</span>
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">{createShipForm.selectedItems.length} item(s) selected</p>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">Notes (optional)</label>
-              <Input value={createShipForm.notes} onChange={e => setCreateShipForm(f => ({ ...f, notes: e.target.value }))} placeholder="Internal notes" />
-            </div>
-            {viewOrder && (
-              <div className="p-3 rounded-lg bg-muted/40 text-xs space-y-1">
-                <p className="font-semibold text-muted-foreground">Shipping To:</p>
-                <p>{viewOrder.shippingAddress?.name}</p>
-                <p>{viewOrder.shippingAddress?.phone}</p>
-                <p>{[viewOrder.shippingAddress?.street, viewOrder.shippingAddress?.state, viewOrder.shippingAddress?.city].filter(Boolean).join(', ')}</p>
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateShipOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateShipment} disabled={createShipLoading || !createShipForm.courierName.trim() || createShipForm.selectedItems.length === 0}>
-              {createShipLoading ? 'Creating…' : (
-                <><Truck className="w-4 h-4 mr-1.5" />Create Shipment</>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
     </div>
   );

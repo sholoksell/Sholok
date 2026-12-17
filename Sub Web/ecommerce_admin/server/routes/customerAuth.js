@@ -404,18 +404,24 @@ router.post('/orders', customerAuthMiddleware, async (req, res) => {
          (order_number, customer_id, subtotal, shipping, delivery_charge, tax, discount, total,
           payment_method, status, payment_status,
           shipping_name, shipping_phone, shipping_street, shipping_city,
-          shipping_state, shipping_zip_code, shipping_country)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+          shipping_state, shipping_zip_code, shipping_country,
+          shipping_division, delivery_area, delivery_landmark, delivery_instructions)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           orderNumber, req.customer.id, subtotal || 0, shippingCost || 0, finalDeliveryCharge, 0, discount || 0, total || 0,
           mappedPayment,
           shippingAddress.name || '', shippingAddress.phone || '', shippingAddress.street || '',
           shippingAddress.city || '', shippingAddress.state || '', shippingAddress.zipCode || '',
           shippingAddress.country || '',
+          (shippingAddress.division || '').toString().trim(),
+          (shippingAddress.areaName || shippingAddress.area || '').toString().trim(),
+          (shippingAddress.landmark || '').toString().trim().slice(0, 255) || null,
+          (shippingAddress.deliveryInstructions || '').toString().trim().slice(0, 2000) || null,
         ]
       );
 
       const orderId = result.insertId;
+      await conn.query('INSERT INTO order_status_history (order_id, status, note) VALUES (?, ?, ?)', [orderId, 'pending', 'Order placed']);
 
       for (const item of items) {
         // Resolve vendor_id from product table so multi-vendor orders are correctly attributed

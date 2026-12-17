@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
+const { getDivisionMaps, normalizeAddress, customerDetailsLines } = require('../lib/customerDetails');
 
 function fmt(r) {
   return {
@@ -17,6 +18,21 @@ function fmt(r) {
     notes: r.notes, deliveredAt: r.delivered_at, cancelledAt: r.cancelled_at,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
+}
+
+// Adds orderNumber + the standard customer details (same formatter as orders/invoices) to shipment rows.
+async function withOrderInfo(list) {
+  const ids = [...new Set(list.map(s => s.orderId).filter(Boolean))];
+  if (!ids.length) return list;
+  const [orders] = await pool.query('SELECT * FROM orders WHERE id IN (?)', [ids]);
+  const maps = await getDivisionMaps();
+  const byId = new Map(orders.map(o => [o.id, o]));
+  return list.map(s => {
+    const o = byId.get(Number(s.orderId));
+    if (!o) return { ...s, orderNumber: null, orderMissing: true };
+    const address = normalizeAddress(o, maps);
+    return { ...s, orderNumber: o.order_number, orderMissing: false, customerName: address.name, customerPhone: address.phone, customerAddress: address, customerDetails: customerDetailsLines(address).map(l => l.text) };
+  });
 }
 
 function genShipmentNumber() {
@@ -41,7 +57,7 @@ router.get('/', authMiddleware, async (req, res) => {
       const [items] = await pool.query('SELECT * FROM shipment_items WHERE shipment_id=?', [r.id]);
       return { ...fmt(r), items };
     }));
-    res.json({ shipments, total, page: Number(page), limit: Number(limit) });
+    res.json({ shipments: await withOrderInfo(shipments), total, page: Number(page), limit: Number(limit) });
   } catch (e) { res.status(500).json({ message: e.message }); }
 });
 
@@ -52,7 +68,8 @@ router.get('/:id', authMiddleware, async (req, res) => {
     if (!row) return res.status(404).json({ message: 'Not found' });
     const [items] = await pool.query('SELECT * FROM shipment_items WHERE shipment_id=?', [row.id]);
     const [events] = await pool.query('SELECT * FROM shipment_tracking_events WHERE shipment_id=? ORDER BY created_at ASC', [row.id]);
-    res.json({ ...fmt(row), items, trackingEvents: events });
+    const [one] = await withOrderInfo([{ ...fmt(row), items, trackingEvents: events }]);
+    res.json(one);
   } catch (e) { res.status(500).json({ message: e.message }); }
 });
 
@@ -70,7 +87,11 @@ router.get('/order/:orderId', async (req, res) => {
 });
 
 // POST /api/shipments — create shipment
+// Checkout auto-creates an unassigned placeholder shipment (source_type='order', no courier/tracking).
+// Creating a real shipment for the same products promotes that placeholder instead of duplicating it,
+// and products already covered by an active shipment cannot be shipped twice.
 router.post('/', authMiddleware, async (req, res) => {
+  const conn = await pool.getConnection();
   try {
     const {
       order_id, source_type = 'sholok', source_id, source_label,
@@ -80,22 +101,87 @@ router.post('/', authMiddleware, async (req, res) => {
       delivery_date, delivery_slot_id, notes, items = []
     } = req.body;
     if (!order_id) return res.status(400).json({ message: 'order_id required' });
-    const shipmentNumber = genShipmentNumber();
-    const [r] = await pool.query(
-      `INSERT INTO shipments (shipment_number, order_id, source_type, source_id, source_label, courier_id, courier_name, tracking_number, dispatch_date, estimated_delivery_date, estimated_days_min, estimated_days_max, total_weight_kg, delivery_charge, delivery_date, delivery_slot_id, notes, status)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
-      [shipmentNumber, order_id, source_type, source_id || null, source_label || null, courier_id || null, courier_name || null, tracking_number || null, dispatch_date || null, estimated_delivery_date || null, estimated_days_min || null, estimated_days_max || null, total_weight_kg || null, delivery_charge, delivery_date || null, delivery_slot_id || null, notes || null]
-    );
-    const shipmentId = r.insertId;
-    for (const item of items) {
-      await pool.query('INSERT INTO shipment_items (shipment_id, order_item_id, product_id, product_name, quantity, weight_kg) VALUES (?,?,?,?,?,?)',
-        [shipmentId, item.order_item_id || null, item.product_id || null, item.product_name || null, item.quantity || 1, item.weight_kg || 0.5]);
+
+    await conn.beginTransaction();
+    const [[ord]] = await conn.query('SELECT id FROM orders WHERE id=? FOR UPDATE', [order_id]);
+    if (!ord) { await conn.rollback(); return res.status(404).json({ message: 'Order not found' }); }
+
+    const [orderItems] = await conn.query('SELECT id, product_id, quantity FROM order_items WHERE order_id=?', [order_id]);
+    const [active] = await conn.query("SELECT * FROM shipments WHERE order_id=? AND status<>'cancelled' ORDER BY id ASC", [order_id]);
+    const isPlaceholder = s => s.source_type === 'order' && !s.courier_name && !s.tracking_number && (s.status || 'pending') === 'pending';
+    const placeholder = active.find(isPlaceholder) || null;
+    const activeIds = active.map(s => s.id);
+    const [shipItems] = activeIds.length ? await conn.query('SELECT * FROM shipment_items WHERE shipment_id IN (?)', [activeIds]) : [[]];
+
+    const matchOI = (it) => orderItems.find(oi => (it.order_item_id && oi.id === Number(it.order_item_id)) || (it.product_id && oi.product_id === Number(it.product_id)));
+    const requested = (items.length ? items : orderItems.map(oi => ({ order_item_id: oi.id, product_id: oi.product_id, quantity: oi.quantity })));
+    if (items.length === 0 && active.length && !placeholder) { await conn.rollback(); return res.status(409).json({ message: 'This order already has a shipment' }); }
+
+    // quantity already allocated to real (non-placeholder) active shipments
+    const reqByOI = new Map();
+    for (const it of requested) {
+      const oi = matchOI(it);
+      if (!oi) continue;
+      reqByOI.set(oi.id, (reqByOI.get(oi.id) || 0) + (Number(it.quantity) || 1));
     }
-    await pool.query('INSERT INTO shipment_tracking_events (shipment_id, status, description) VALUES (?,?,?)',
-      [shipmentId, 'pending', 'Shipment created']);
+    for (const [oiId, qty] of reqByOI) {
+      const oi = orderItems.find(o => o.id === oiId);
+      const already = shipItems
+        .filter(si => (!placeholder || si.shipment_id !== placeholder.id) && ((si.order_item_id && si.order_item_id === oiId) || (!si.order_item_id && si.product_id === oi.product_id)))
+        .reduce((sum, si) => sum + (Number(si.quantity) || 0), 0);
+      if (already + qty > Number(oi.quantity)) {
+        await conn.rollback();
+        return res.status(409).json({ message: 'One or more selected products are already included in an existing shipment for this order' });
+      }
+    }
+
+    // release the requested products from the placeholder
+    let reuse = null;
+    if (placeholder) {
+      for (const [oiId, qty] of reqByOI) {
+        const oi = orderItems.find(o => o.id === oiId);
+        let left = qty;
+        for (const si of shipItems.filter(x => x.shipment_id === placeholder.id && ((x.order_item_id && x.order_item_id === oiId) || (!x.order_item_id && x.product_id === oi.product_id)))) {
+          if (left <= 0) break;
+          if (Number(si.quantity) <= left) { await conn.query('DELETE FROM shipment_items WHERE id=?', [si.id]); left -= Number(si.quantity); }
+          else { await conn.query('UPDATE shipment_items SET quantity=quantity-? WHERE id=?', [left, si.id]); left = 0; }
+        }
+      }
+      const [[{ remaining }]] = await conn.query('SELECT COUNT(*) AS remaining FROM shipment_items WHERE shipment_id=?', [placeholder.id]);
+      if (remaining === 0) reuse = placeholder;
+    }
+
+    let shipmentId, shipmentNumber;
+    if (reuse) {
+      shipmentId = reuse.id; shipmentNumber = reuse.shipment_number;
+      await conn.query(
+        `UPDATE shipments SET source_type=?, source_id=?, source_label=?, courier_id=?, courier_name=?, tracking_number=?, dispatch_date=?, estimated_delivery_date=?,
+         estimated_days_min=?, estimated_days_max=?, total_weight_kg=?, delivery_charge=COALESCE(?, delivery_charge), delivery_date=?, delivery_slot_id=?, notes=? WHERE id=?`,
+        [source_type, source_id || null, source_label || null, courier_id || null, courier_name || null, tracking_number || null, dispatch_date || null, estimated_delivery_date || null, estimated_days_min || null, estimated_days_max || null, total_weight_kg || null, delivery_charge || null, delivery_date || null, delivery_slot_id || null, notes || null, shipmentId]
+      );
+    } else {
+      shipmentNumber = genShipmentNumber();
+      const [r] = await conn.query(
+        `INSERT INTO shipments (shipment_number, order_id, source_type, source_id, source_label, courier_id, courier_name, tracking_number, dispatch_date, estimated_delivery_date, estimated_days_min, estimated_days_max, total_weight_kg, delivery_charge, delivery_date, delivery_slot_id, notes, status)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+        [shipmentNumber, order_id, source_type, source_id || null, source_label || null, courier_id || null, courier_name || null, tracking_number || null, dispatch_date || null, estimated_delivery_date || null, estimated_days_min || null, estimated_days_max || null, total_weight_kg || null, delivery_charge, delivery_date || null, delivery_slot_id || null, notes || null]
+      );
+      shipmentId = r.insertId;
+    }
+    for (const item of requested) {
+      const oi = matchOI(item);
+      await conn.query('INSERT INTO shipment_items (shipment_id, order_item_id, product_id, product_name, quantity, weight_kg) VALUES (?,?,?,?,?,?)',
+        [shipmentId, (oi && oi.id) || item.order_item_id || null, (oi && oi.product_id) || item.product_id || null, item.product_name || null, item.quantity || 1, item.weight_kg || 0.5]);
+    }
+    await conn.query('INSERT INTO shipment_tracking_events (shipment_id, status, description, created_by) VALUES (?,?,?,?)',
+      [shipmentId, 'pending', reuse ? 'Shipment details assigned' : 'Shipment created', req.user?.id || null]);
+    await conn.commit();
     const [[created]] = await pool.query('SELECT * FROM shipments WHERE id=?', [shipmentId]);
-    res.status(201).json(fmt(created));
-  } catch (e) { res.status(500).json({ message: e.message }); }
+    res.status(reuse ? 200 : 201).json({ ...fmt(created), reusedPlaceholder: !!reuse });
+  } catch (e) {
+    try { await conn.rollback(); } catch {}
+    res.status(500).json({ message: e.message });
+  } finally { conn.release(); }
 });
 
 // PUT /api/shipments/:id/status — update status
@@ -168,19 +254,26 @@ router.post('/merge', authMiddleware, async (req, res) => {
 });
 
 
-// DELETE /api/shipments/:id
+// DELETE /api/shipments/:id — removes the shipment and its own items/tracking events only
 router.delete('/:id', authMiddleware, async (req, res) => {
+  const conn = await pool.getConnection();
   try {
-    const [[row]] = await pool.query('SELECT * FROM shipments WHERE id=?', [req.params.id]);
-    if (!row) return res.status(404).json({ message: 'Shipment not found' });
+    await conn.beginTransaction();
+    const [[row]] = await conn.query('SELECT * FROM shipments WHERE id=? FOR UPDATE', [req.params.id]);
+    if (!row) { await conn.rollback(); return res.status(404).json({ message: 'Shipment not found (it may already have been deleted)' }); }
     const blocked = ['delivered', 'in_transit', 'out_for_delivery'];
     if (blocked.includes((row.status || '').toLowerCase())) {
+      await conn.rollback();
       return res.status(400).json({ message: 'Cannot delete a shipment with status: ' + row.status });
     }
-    await pool.query('DELETE FROM shipment_tracking_events WHERE shipment_id=?', [req.params.id]);
-    await pool.query('DELETE FROM shipment_items WHERE shipment_id=?', [req.params.id]);
-    await pool.query('DELETE FROM shipments WHERE id=?', [req.params.id]);
-    res.json({ message: 'Shipment deleted successfully' });
-  } catch (e) { res.status(500).json({ message: e.message }); }
+    await conn.query('DELETE FROM shipment_tracking_events WHERE shipment_id=?', [row.id]);
+    await conn.query('DELETE FROM shipment_items WHERE shipment_id=?', [row.id]);
+    await conn.query('DELETE FROM shipments WHERE id=?', [row.id]);
+    await conn.commit();
+    res.json({ message: 'Shipment deleted successfully', shipmentNumber: row.shipment_number, orderId: row.order_id });
+  } catch (e) {
+    try { await conn.rollback(); } catch {}
+    res.status(500).json({ message: e.message });
+  } finally { conn.release(); }
 });
 module.exports = router;
