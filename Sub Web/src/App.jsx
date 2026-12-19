@@ -97,7 +97,7 @@ function App() {
                     </Route>
                 </Routes>
               </Suspense>
-              <Toaster position="top-right" richColors duration={3000} toastOptions={{ style: { zIndex: 99999 } }} />
+              <Toaster position="bottom-center" duration={3000} offset={24} mobileOffset={{ bottom: 88, left: 16, right: 16 }} toastOptions={{ style: { zIndex: 99999, borderRadius: 12, fontFamily: "Manrope, sans-serif" } }} />
             </BrowserRouter>
           </CategoryProvider>
         </LanguageProvider>

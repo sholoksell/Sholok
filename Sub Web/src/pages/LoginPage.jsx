@@ -3,14 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import PasswordInput, { FIELD_CLS } from '@/components/PasswordInput';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { toast } from 'sonner';
 
 const LoginPage = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
@@ -43,29 +43,31 @@ const LoginPage = () => {
   return (
     <div className="container mx-auto px-4 py-12">
       <div className="max-w-md mx-auto">
-        <Card>
+        <Card className="rounded-3xl border-gray-100 shadow-[0_30px_60px_-30px_rgba(93,0,150,0.35)]">
           <CardHeader>
-            <CardTitle className="text-2xl">{t('welcomeBack')}</CardTitle>
+            <CardTitle className="font-display text-2xl font-extrabold">{t('welcomeBack')}</CardTitle>
             <CardDescription>{t('loginToContinue')}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="text-sm font-medium mb-1.5 block">{t('email')}</label>
-                <Input
+                <label className="mb-1.5 block text-sm font-semibold text-gray-700">{t('email')}</label>
+                <input
                   type="email"
                   name="email"
+                  autoComplete="email"
                   value={formData.email}
                   onChange={handleChange}
                   required
+                  className={FIELD_CLS}
                 />
               </div>
 
               <div>
-                <label className="text-sm font-medium mb-1.5 block">{t('password')}</label>
-                <Input
-                  type="password"
+                <label className="mb-1.5 block text-sm font-semibold text-gray-700">{t('password')}</label>
+                <PasswordInput
                   name="password"
+                  autoComplete="current-password"
                   value={formData.password}
                   onChange={handleChange}
                   required
@@ -77,20 +79,20 @@ const LoginPage = () => {
                   <input type="checkbox" className="rounded" />
                   {t('rememberMe')}
                 </label>
-                <Link to="/forgot-password" className="text-primary hover:underline">
+                <Link to="/forgot-password" className="font-semibold text-primary transition-colors hover:text-sale hover:underline">
                   {t('forgotPassword')}
                 </Link>
               </div>
 
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              <Button type="submit" className="h-12 w-full rounded-full bg-primary text-sm font-bold text-white shadow-sm transition-colors duration-200 hover:bg-sale" disabled={isLoading}>
                 {isLoading ? t('loggingIn') : t('login')}
               </Button>
             </form>
 
             <div className="mt-6 text-center text-sm">
               {t('noAccount')}{' '}
-              <Link to="/register" className="text-primary font-medium hover:underline">
-                {t('register')}
+              <Link to="/register" className="font-bold text-primary transition-colors hover:text-sale hover:underline">
+                {language === 'bn' ? t('register') : 'Sign up'}
               </Link>
             </div>
 

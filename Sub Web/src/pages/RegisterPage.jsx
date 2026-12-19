@@ -3,14 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import PasswordInput, { FIELD_CLS } from '@/components/PasswordInput';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { toast } from 'sonner';
 
 const RegisterPage = () => {
   const navigate = useNavigate();
   const { register } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -62,51 +62,54 @@ const RegisterPage = () => {
   return (
     <div className="container mx-auto px-4 py-12">
       <div className="max-w-md mx-auto">
-        <Card>
+        <Card className="rounded-3xl border-gray-100 shadow-[0_30px_60px_-30px_rgba(93,0,150,0.35)]">
           <CardHeader>
-            <CardTitle className="text-2xl">{t('createAccount')}</CardTitle>
+            <CardTitle className="font-display text-2xl font-extrabold">{t('createAccount')}</CardTitle>
             <CardDescription>{t('registerToShop')}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="text-sm font-medium mb-1.5 block">{t('fullName')}</label>
-                <Input
+                <label className="mb-1.5 block text-sm font-semibold text-gray-700">{t('fullName')}</label>
+                <input
                   type="text"
                   name="name"
                   value={formData.name}
                   onChange={handleChange}
                   required
+                  className={FIELD_CLS}
                 />
               </div>
 
               <div>
-                <label className="text-sm font-medium mb-1.5 block">{t('email')}</label>
-                <Input
+                <label className="mb-1.5 block text-sm font-semibold text-gray-700">{t('email')}</label>
+                <input
                   type="email"
-                  name="email"
+                  name="email" autoComplete="email"
                   value={formData.email}
                   onChange={handleChange}
                   required
+                  className={FIELD_CLS}
                 />
               </div>
 
               <div>
-                <label className="text-sm font-medium mb-1.5 block">{t('phoneNumber')}</label>
-                <Input
+                <label className="mb-1.5 block text-sm font-semibold text-gray-700">{t('phoneNumber')}</label>
+                <input
                   type="tel"
                   name="phone"
                   value={formData.phone}
                   onChange={handleChange}
                   required
+                  className={FIELD_CLS}
                 />
               </div>
 
               <div>
-                <label className="text-sm font-medium mb-1.5 block">{t('password')}</label>
-                <Input
-                  type="password"
+                <label className="mb-1.5 block text-sm font-semibold text-gray-700">{t('password')}</label>
+                <PasswordInput
                   name="password"
+                  autoComplete="new-password"
                   value={formData.password}
                   onChange={handleChange}
                   required
@@ -114,25 +117,25 @@ const RegisterPage = () => {
               </div>
 
               <div>
-                <label className="text-sm font-medium mb-1.5 block">{t('confirmPassword')}</label>
-                <Input
-                  type="password"
+                <label className="mb-1.5 block text-sm font-semibold text-gray-700">{t('confirmPassword')}</label>
+                <PasswordInput
                   name="confirmPassword"
+                  autoComplete="new-password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
                 />
               </div>
 
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              <Button type="submit" className="h-12 w-full rounded-full bg-primary text-sm font-bold text-white shadow-sm transition-colors duration-200 hover:bg-sale" disabled={isLoading}>
                 {isLoading ? t('creatingAccount') : t('createAccount')}
               </Button>
             </form>
 
             <div className="mt-6 text-center text-sm">
               {t('alreadyHaveAccount')}{' '}
-              <Link to="/login" className="text-primary font-medium hover:underline">
-                {t('login')}
+              <Link to="/login" className="font-bold text-primary transition-colors hover:text-sale hover:underline">
+                {language === 'bn' ? t('login') : 'Login'}
               </Link>
             </div>
           </CardContent>

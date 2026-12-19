@@ -178,18 +178,18 @@ const HomePage = () => {
                       to={`/category/${cat.slug || cat._id || cat.id}`}
                       className={`flex items-center justify-between px-4 py-2.5 text-sm border-b border-gray-50 transition-colors ${
                         hoveredCategory === (cat._id || cat.id)
-                          ? 'bg-primary-soft text-primary'
-                          : 'text-gray-700 hover:bg-primary-soft hover:text-primary'
+                          ? 'bg-sale text-white'
+                          : 'text-gray-800 hover:bg-sale hover:text-white'
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className="w-8 h-8 flex items-center justify-center rounded-full bg-primary-soft text-primary flex-shrink-0">
+                        <span className={`w-8 h-8 flex items-center justify-center rounded-full flex-shrink-0 transition-colors duration-200 ${hoveredCategory === (cat._id || cat.id) ? 'bg-white/20 text-white' : 'bg-primary-soft text-primary group-hover:bg-white/20 group-hover:text-white'}`}>
                           <CategoryIcon icon={cat.icon} image={cat.image} name={cat.name} className="w-4 h-4" />
                         </span>
-                        <span className="font-medium">{getLocalizedField(cat, 'name')}</span>
+                        <span className="font-semibold">{getLocalizedField(cat, 'name')}</span>
                       </div>
                       {cat.subcategories && cat.subcategories.length > 0 && (
-                        <ChevronRight className="h-4 w-4 flex-shrink-0 text-gray-400 group-hover:text-primary" />
+                        <ChevronRight className="h-4 w-4 flex-shrink-0 text-gray-400 group-hover:text-white" />
                       )}
                     </Link>
 

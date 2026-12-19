@@ -30,18 +30,19 @@ function TextField({ icon: Icon, type = 'text', placeholder, value, onChange, au
   const [show, setShow] = useState(false);
   const isPwd = type === 'password';
   return (
-    <div className="flex items-center rounded-xl bg-gray-100 px-4 py-3 gap-3">
-      <Icon className="h-4 w-4 text-gray-400 flex-shrink-0" />
+    <div className="group flex h-12 items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 transition-all duration-200 focus-within:border-sale focus-within:shadow-[0_0_0_3px_rgba(211,23,16,0.15)]">
+      <Icon className="h-4 w-4 flex-shrink-0 text-gray-400 transition-colors group-focus-within:text-primary" />
       <input
         type={isPwd ? (show ? 'text' : 'password') : type}
         placeholder={placeholder}
         value={value}
         onChange={onChange}
         autoFocus={autoFocus}
-        className="flex-1 bg-transparent text-sm text-gray-800 outline-none placeholder:text-gray-400"
+        aria-label={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-sm font-medium text-gray-800 outline-none placeholder:font-normal placeholder:text-gray-400"
       />
       {isPwd && (
-        <button type="button" onClick={() => setShow(v => !v)} className="text-gray-400 hover:text-gray-600">
+        <button type="button" onClick={() => setShow(v => !v)} aria-label={show ? 'Hide password' : 'Show password'} className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full text-gray-400 transition-colors hover:bg-sale-soft hover:text-sale">
           {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
       )}
@@ -50,7 +51,7 @@ function TextField({ icon: Icon, type = 'text', placeholder, value, onChange, au
 }
 
 const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
-  const [step, setStep]       = useState(STEP_SIGNUP);
+  const [step, setStep]       = useState(STEP_SIGNIN);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
 
@@ -248,48 +249,45 @@ const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
       <AnimatePresence mode="wait">
         <motion.div
           key={step}
-          className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
+          className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl bg-white shadow-2xl"
           initial={{ opacity: 0, scale: 0.93, y: 16 }}
           animate={{ opacity: 1, scale: 1,    y: 0  }}
           exit={{   opacity: 0, scale: 0.96,  y: -8 }}
           transition={{ type: 'spring', stiffness: 320, damping: 26 }}
         >
-          <button onClick={onClose} className="absolute right-4 top-4 text-gray-400 hover:text-gray-600 z-10">
+          <button onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-full text-gray-400 transition-colors hover:bg-sale-soft hover:text-sale">
             <X className="h-5 w-5" />
           </button>
 
           {/* ── SIGN UP ──────────────────────────────────────────────────── */}
           {step === STEP_SIGNUP && (
-            <div className="px-6 pt-7 pb-6">
-              <h2 className="text-[22px] font-bold text-gray-900">Create an account</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Already have an account?{' '}
-                <button onClick={goSignin} className="font-bold text-gray-900 hover:underline">Sign In</button>
-              </p>
+            <div className="px-6 pt-8 pb-7 sm:px-8">
+              <h2 className="font-display text-2xl font-extrabold text-gray-900">Create an account</h2>
+              <p className="mt-1 text-sm text-gray-500">Join Sholok Shopping in a minute.</p>
 
               {error && <p className="mt-3 text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
 
               <form onSubmit={handleSignUp} className="mt-5 space-y-3">
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Full Name</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-gray-700">Full Name</label>
                   <TextField icon={User} placeholder="John Doe" value={name} onChange={e => setName(e.target.value)} autoFocus />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Email Address</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-gray-700">Email Address</label>
                   <TextField icon={Mail} type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Password</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-gray-700">Password</label>
                   <TextField icon={Lock} type="password" placeholder="Min. 6 characters" value={password} onChange={e => setPassword(e.target.value)} />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Confirm Password</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-gray-700">Confirm Password</label>
                   <TextField icon={Lock} type="password" placeholder="Re-enter password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
                 </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-gray-900 hover:bg-gray-800 text-white font-bold py-3 rounded-xl text-sm transition-colors disabled:opacity-60 mt-1"
+                  className="w-full h-12 bg-primary hover:bg-sale text-white font-bold rounded-full text-sm transition-colors duration-200 shadow-sm disabled:opacity-60 mt-1"
                 >
                   {loading ? 'Sending code…' : 'Sign Up'}
                 </button>
@@ -326,12 +324,17 @@ const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
                   Sign Up With Facebook
                 </button>
               </div>
+
+              <p className="mt-5 text-center text-sm text-gray-600">
+                Already have an account?{' '}
+                <button type="button" onClick={goSignin} className="font-bold text-primary transition-colors hover:text-sale hover:underline">Login</button>
+              </p>
             </div>
           )}
 
           {/* ── OTP VERIFY ───────────────────────────────────────────────── */}
           {step === STEP_VERIFY && (
-            <div className="px-6 pt-7 pb-6">
+            <div className="px-6 pt-8 pb-7 sm:px-8">
               <button onClick={goSignup} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 mb-4">
                 <ArrowLeft className="h-3.5 w-3.5" /> Back
               </button>
@@ -381,7 +384,7 @@ const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
                 <button
                   type="submit"
                   disabled={loading || otp.length !== 6}
-                  className="w-full bg-gray-900 hover:bg-gray-800 text-white font-bold py-3 rounded-xl text-sm transition-colors disabled:opacity-60"
+                  className="w-full h-12 bg-primary hover:bg-sale text-white font-bold rounded-full text-sm transition-colors duration-200 shadow-sm disabled:opacity-60"
                 >
                   {loading ? 'Verifying…' : 'Verify & Create Account'}
                 </button>
@@ -412,7 +415,7 @@ const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
               </p>
               <button
                 onClick={() => { setSignEmail(email); setStep(STEP_SIGNIN); setError(''); }}
-                className="mt-6 w-full bg-gray-900 hover:bg-gray-800 text-white font-bold py-3 rounded-xl text-sm transition-colors"
+                className="mt-6 w-full h-12 bg-primary hover:bg-sale text-white font-bold rounded-full text-sm transition-colors duration-200 shadow-sm"
               >
                 Sign In
               </button>
@@ -421,33 +424,30 @@ const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
 
           {/* ── SIGN IN ──────────────────────────────────────────────────── */}
           {step === STEP_SIGNIN && (
-            <div className="px-6 pt-7 pb-6">
-              <h2 className="text-[22px] font-bold text-gray-900">Sign In</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Don't have an account?{' '}
-                <button onClick={goSignup} className="font-bold text-gray-900 hover:underline">Sign Up</button>
-              </p>
+            <div className="px-6 pt-8 pb-7 sm:px-8">
+              <h2 className="font-display text-2xl font-extrabold text-gray-900">Login</h2>
+              <p className="mt-1 text-sm text-gray-500">Welcome back! Please login to continue.</p>
 
               {error && <p className="mt-3 text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
 
               <form onSubmit={handleSignIn} className="mt-5 space-y-3">
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Email Address</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-gray-700">Email Address</label>
                   <TextField icon={Mail} type="email" placeholder="you@example.com" value={signEmail} onChange={e => setSignEmail(e.target.value)} autoFocus />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-500 mb-1.5 block">Password</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-gray-700">Password</label>
                   <TextField icon={Lock} type="password" placeholder="Your password" value={signPassword} onChange={e => setSignPassword(e.target.value)} />
                 </div>
                 <div className="flex justify-end">
-                  <a href="/forgot-password" className="text-xs text-purple-600 hover:underline">Forgot Password?</a>
+                  <a href="/forgot-password" className="text-xs font-semibold text-primary transition-colors hover:text-sale hover:underline">Forgot Password?</a>
                 </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-gray-900 hover:bg-gray-800 text-white font-bold py-3 rounded-xl text-sm transition-colors disabled:opacity-60"
+                  className="w-full h-12 bg-primary hover:bg-sale text-white font-bold rounded-full text-sm transition-colors duration-200 shadow-sm disabled:opacity-60"
                 >
-                  {loading ? 'Signing in…' : 'Sign In'}
+                  {loading ? 'Signing in…' : 'Login'}
                 </button>
               </form>
 
@@ -479,12 +479,17 @@ const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
                   Sign In With Facebook
                 </button>
               </div>
+
+              <p className="mt-5 text-center text-sm text-gray-600">
+                Don't have an account?{' '}
+                <button type="button" onClick={goSignup} className="font-bold text-primary transition-colors hover:text-sale hover:underline">Sign up</button>
+              </p>
             </div>
           )}
 
           {/* ── GOOGLE OTP ───────────────────────────────────────────────── */}
           {step === STEP_GOOGLE_OTP && (
-            <form onSubmit={handleVerifyGoogleOtp} className="px-6 pt-7 pb-6">
+            <form onSubmit={handleVerifyGoogleOtp} className="px-6 pt-8 pb-7 sm:px-8">
               <button type="button" onClick={goSignup} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 mb-4">
                 <ArrowLeft className="h-3.5 w-3.5" /> Back
               </button>
@@ -527,7 +532,7 @@ const CheckoutAuthModal = ({ onClose, onAuthComplete }) => {
               <button
                 type="submit"
                 disabled={loading || googleOtp.length !== 6}
-                className="w-full bg-gray-900 hover:bg-gray-800 text-white font-bold py-3 rounded-xl text-sm transition-colors disabled:opacity-60"
+                className="w-full h-12 bg-primary hover:bg-sale text-white font-bold rounded-full text-sm transition-colors duration-200 shadow-sm disabled:opacity-60"
               >
                 {loading ? 'Verifying…' : 'Verify & Sign In'}
               </button>

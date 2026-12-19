@@ -27,7 +27,7 @@ export const translations = {
 
         // Product Related
         addToBag: "Add to Bag",
-        addToBagBtn: "+ Add to Bag",
+        addToBagBtn: "Add to Cart",
         addToCart: "Add to Cart",
         delivery: "Delivery",
         perPiece: "Per Piece",
@@ -385,7 +385,7 @@ export const translations = {
 
         // Product Related
         addToBag: "ব্যাগে যোগ করুন",
-        addToBagBtn: "+ ব্যাগে যোগ করুন",
+        addToBagBtn: "কার্টে যোগ করুন",
         addToCart: "কার্টে যোগ করুন",
         delivery: "ডেলিভারি",
         perPiece: "প্রতি পিস",

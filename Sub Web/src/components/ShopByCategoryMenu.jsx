@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, ChevronDown, Menu, X } from 'lucide-react';
+import { ChevronRight, ChevronDown, LayoutGrid } from 'lucide-react';
 import { getImageUrl } from '@/lib/utils';
 import { useCategories } from '@/contexts/CategoryContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -47,9 +47,9 @@ const ShopByCategoryMenu = () => {
   if (loading) {
     return (
       <div className="relative">
-        <button className="flex items-center gap-2 px-4 py-2 bg-gray-200 rounded-lg animate-pulse">
-          <Menu className="w-5 h-5" />
-          <span className="font-semibold">Loading...</span>
+        <button className="flex h-12 min-w-[240px] items-center gap-2 bg-primary-deep px-4 text-white animate-pulse">
+          <LayoutGrid className="w-4 h-4" />
+          <span className="font-bold text-sm uppercase tracking-wide">Shop by Category</span>
         </button>
       </div>
     );
@@ -73,16 +73,18 @@ const ShopByCategoryMenu = () => {
       <button
         onClick={() => setIsOpen(v => !v)}
         onMouseEnter={openMenu}
-        className="flex items-center gap-2 px-4 py-2 bg-white/15 hover:bg-white/25 text-white rounded-lg transition-colors border border-white/30"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        className={`flex h-12 min-w-[240px] items-center gap-2 px-4 text-sm font-bold uppercase tracking-wide text-white transition-colors duration-200 hover:bg-sale focus-visible:bg-sale focus-visible:outline-none ${isOpen ? 'bg-sale' : 'bg-primary-deep'}`}
       >
-        <Menu className="w-5 h-5" />
-        <span className="font-semibold text-sm">Shop by Category</span>
-        <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+        <span>Shop by Category</span>
+        <ChevronDown className={`ml-auto w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
 
       {/* 3-Column Dropdown */}
       {isOpen && (
-        <div className="absolute top-full left-0 mt-1 bg-white rounded-lg shadow-2xl border border-gray-200 z-50 flex overflow-hidden"
+        <div className="absolute top-full left-0 bg-white rounded-b-xl shadow-2xl border border-gray-200 z-50 flex overflow-hidden"
           style={{ minWidth: 224 }}
         >
           {/* Column 1: L1 Main Categories */}
@@ -94,20 +96,20 @@ const ShopByCategoryMenu = () => {
                 <div
                   key={catId}
                   onMouseEnter={() => { setHoveredL1(catId); setHoveredL2(null); }}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 cursor-pointer border-b border-gray-50 transition-colors ${
-                    isActive ? 'bg-primary text-white' : 'text-gray-700 hover:bg-primary-soft hover:text-primary'
+                  className={`group flex items-center gap-2.5 px-3 py-2.5 cursor-pointer border-b border-gray-50 transition-colors duration-200 ${
+                    isActive ? 'bg-sale text-white' : 'text-gray-800 hover:bg-sale hover:text-white'
                   }`}
                 >
                   <span className="w-6 h-6 flex items-center justify-center flex-shrink-0">
                     {cat.image ? (
                       <img src={getImageUrl(cat.image)} alt={cat.name} className="w-5 h-5 object-contain" />
                     ) : (
-                      <CategoryIcon icon={cat.icon} image={cat.image} name={cat.name} className={`w-5 h-5 ${isActive ? 'text-white' : ''}`} />
+                      <CategoryIcon icon={cat.icon} image={cat.image} name={cat.name} className={`w-5 h-5 transition-colors ${isActive ? 'text-white' : 'text-primary group-hover:text-white'}`} />
                     )}
                   </span>
-                  <span className="flex-1 text-sm font-medium truncate">{getCatName(cat)}</span>
+                  <span className="flex-1 text-sm font-semibold truncate">{getCatName(cat)}</span>
                   {cat.subcategories && cat.subcategories.length > 0 && (
-                    <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-400'}`} />
+                    <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-gray-400 group-hover:text-white'}`} />
                   )}
                 </div>
               );
@@ -121,7 +123,7 @@ const ShopByCategoryMenu = () => {
               <Link
                 to={`/category/${activeL1.slug}`}
                 onClick={closeMenu}
-                className="block px-3 py-2 text-xs font-bold text-primary uppercase tracking-wide border-b border-gray-200 hover:bg-primary-soft transition-colors"
+                className="block px-3 py-2 text-xs font-bold text-primary uppercase tracking-wide border-b border-gray-200 hover:bg-sale hover:text-white transition-colors duration-200"
               >
                 All {getCatName(activeL1)}
               </Link>
@@ -132,8 +134,8 @@ const ShopByCategoryMenu = () => {
                   <div
                     key={subId}
                     onMouseEnter={() => setHoveredL2(subId)}
-                    className={`flex items-center justify-between px-3 py-2.5 cursor-pointer border-b border-gray-100 transition-colors ${
-                      isActive ? 'bg-primary text-white' : 'text-gray-700 hover:bg-primary-soft hover:text-primary'
+                    className={`group flex items-center justify-between px-3 py-2.5 cursor-pointer border-b border-gray-100 transition-colors duration-200 ${
+                      isActive ? 'bg-sale text-white' : 'text-gray-800 hover:bg-sale hover:text-white'
                     }`}
                   >
                     <Link
@@ -144,7 +146,7 @@ const ShopByCategoryMenu = () => {
                       {getCatName(sub)}
                     </Link>
                     {sub.subcategories && sub.subcategories.length > 0 && (
-                      <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 ml-1 ${isActive ? 'text-white' : 'text-gray-400'}`} />
+                      <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 ml-1 ${isActive ? 'text-white' : 'text-gray-400 group-hover:text-white'}`} />
                     )}
                   </div>
                 );
@@ -159,7 +161,7 @@ const ShopByCategoryMenu = () => {
               <Link
                 to={`/category/${activeL2.slug}`}
                 onClick={closeMenu}
-                className="block px-3 py-2 text-xs font-bold text-primary uppercase tracking-wide border-b border-gray-200 hover:bg-primary-soft transition-colors"
+                className="block px-3 py-2 text-xs font-bold text-primary uppercase tracking-wide border-b border-gray-200 hover:bg-sale hover:text-white transition-colors duration-200"
               >
                 All {getCatName(activeL2)}
               </Link>
@@ -170,7 +172,7 @@ const ShopByCategoryMenu = () => {
                     key={thirdId}
                     to={`/category/${third.slug}`}
                     onClick={closeMenu}
-                    className="flex items-center justify-between px-3 py-2.5 text-sm text-gray-700 border-b border-gray-50 hover:bg-primary-soft hover:text-primary transition-colors"
+                    className="flex items-center justify-between px-3 py-2.5 text-sm font-medium text-gray-800 border-b border-gray-50 hover:bg-sale hover:text-white transition-colors duration-200"
                   >
                     <span className="truncate">{getCatName(third)}</span>
                     {third.subcategories && third.subcategories.length > 0 && (

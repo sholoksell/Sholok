@@ -1,6 +1,6 @@
 ﻿import React, { useState, memo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, ShoppingCart } from 'lucide-react';
+import { Heart, ShoppingCart, Star, Check } from 'lucide-react';
 import { formatPrice, getDiscountPercentage, getImageUrl } from '@/lib/utils';
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
@@ -17,6 +17,7 @@ const ProductCard = memo(({ product }) => {
   const wishlistAdd = useWishlistStore((s) => s.add);
   const wishlistRemove = useWishlistStore((s) => s.remove);
   const [isLoading, setIsLoading] = useState(false);
+  const [added, setAdded] = useState(false);
 
   const pid = product._id || product.id;
   const isWishlisted = customer ? wishlistHas(pid) : false;
@@ -28,7 +29,9 @@ const ProductCard = memo(({ product }) => {
     const result = await addToCart(product, 1);
     setIsLoading(false);
     if (result.success) {
-      toast.success(`${getLocalizedField(product, 'name')} ${t('addedToCart')}`);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 1800);
+      toast.success(t('addedToCart'), { description: getLocalizedField(product, 'name') || product.name });
     } else {
       toast.error(result.message || t('failedToAddToCart'));
     }
@@ -64,17 +67,17 @@ const ProductCard = memo(({ product }) => {
   const takaOff = comparePrice && displayPrice ? Math.round(comparePrice - displayPrice) : 0;
 
   return (
-    <Link to={`/product/${product.slug || product._id || product.id}`}>
-      <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white transition-all hover:-translate-y-0.5 hover:border-sale/40 hover:shadow-[0_4px_16px_rgba(211,23,16,0.08)]">
+    <Link to={`/product/${product.slug || product._id || product.id}`} className="block h-full">
+      <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_14px_34px_-14px_rgba(93,0,150,0.3)]">
 
         {/* Discount Badge */}
         {takaOff > 0 && (
-          <span className="absolute left-2 top-2 z-10 rounded bg-sale px-1.5 py-0.5 text-[10px] font-bold text-white">
+          <span className="absolute left-2.5 top-2.5 z-10 rounded-md bg-sale px-2 py-0.5 text-[11px] font-bold text-white">
             {formatPrice(takaOff)} OFF
           </span>
         )}
         {!takaOff && discount > 0 && (
-          <span className="absolute left-2 top-2 z-10 rounded bg-sale px-1.5 py-0.5 text-[10px] font-bold text-white">
+          <span className="absolute left-2.5 top-2.5 z-10 rounded-md bg-sale px-2 py-0.5 text-[11px] font-bold text-white">
             {discount}% OFF
           </span>
         )}
@@ -83,18 +86,20 @@ const ProductCard = memo(({ product }) => {
         <button
           onClick={handleWishlist}
           aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-          className="absolute right-2 top-2 z-10 grid h-7 w-7 place-items-center rounded-full border border-gray-200 bg-white shadow-sm transition-colors hover:border-sale hover:bg-sale-soft"
+          className="absolute right-2.5 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-full border border-border bg-white shadow-sm transition-colors hover:border-sale hover:bg-sale-soft"
         >
-          <Heart className={`h-3.5 w-3.5 transition-colors ${isWishlisted ? 'fill-sale text-sale' : 'text-gray-400 group-hover:text-sale'}`} />
+          <Heart className={`h-4 w-4 transition-colors ${isWishlisted ? 'fill-sale text-sale' : 'text-gray-400 group-hover:text-sale'}`} />
         </button>
 
         {/* Product Image */}
-        <div className="relative aspect-square bg-white p-1.5 flex items-center justify-center">
+        <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-white p-3 sm:p-4">
           {productImage ? (
             <img
               src={getImageUrl(productImage)}
               alt={productName}
-              className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+              className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover:scale-105"
+              loading="lazy"
+              decoding="async"
               onError={(e) => { e.currentTarget.src = ''; e.currentTarget.style.display = 'none'; }}
             />
           ) : (
@@ -114,64 +119,65 @@ const ProductCard = memo(({ product }) => {
         </div>
 
         {/* Card Body */}
-        <div className="flex flex-1 flex-col gap-1 border-t border-gray-100 px-2.5 pt-2 pb-2.5">
+        <div className="flex flex-1 flex-col gap-1.5 border-t border-border p-2.5 sm:p-3">
           {/* Brand name */}
-          <span className="text-[9px] font-bold uppercase tracking-widest text-gray-400 min-h-[12px]">
+          <span className="min-h-[14px] truncate text-[11px] uppercase tracking-wide text-muted-foreground">
             {brandName}
           </span>
 
           {/* Product Name */}
-          <h3 className="line-clamp-2 min-h-8 text-[12px] font-semibold leading-4 text-gray-800">
+          <h3 className="line-clamp-2 min-h-[2.5rem] break-words text-[13px] font-semibold leading-5 text-foreground transition-colors group-hover:text-primary sm:text-sm">
             {productName}
           </h3>
 
-          {/* Star ratings */}
-          <div className="flex items-center gap-1">
-            {rating > 0 ? (
-              <>
-                <div className="flex">
-                  {[1,2,3,4,5].map((n) => (
-                    <svg key={n} className={`h-3 w-3 ${n <= stars ? 'text-sale' : 'text-gray-200'}`} fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
-                    </svg>
-                  ))}
-                </div>
-                {reviewCount > 0 && <span className="text-[10px] text-gray-400">({reviewCount})</span>}
-              </>
-            ) : <div className="h-3" />}
-          </div>
+          {/* Rating */}
+          {rating > 0 ? (
+            <div className="flex items-center gap-1 text-xs text-muted-foreground" aria-label={`Rated ${Number(rating).toFixed(1)} out of 5`}>
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+              <span className="font-semibold text-foreground">{Number(rating).toFixed(1)}</span>
+              {reviewCount > 0 && <span>({reviewCount})</span>}
+            </div>
+          ) : <div className="h-4" />}
 
           {/* Price */}
           <div className="mt-auto pt-1">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-sm font-bold text-primary">{formatPrice(displayPrice)}</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="text-base font-bold text-primary">{formatPrice(displayPrice)}</span>
               {comparePrice && comparePrice > displayPrice && (
                 <>
-                  <span className="text-xs text-gray-400 line-through">{formatPrice(comparePrice)}</span>
-                  {discount > 0 && !takaOff && <span className="text-xs font-semibold text-sale">-{discount}%</span>}
+                  <span className="text-xs text-muted-foreground line-through">{formatPrice(comparePrice)}</span>
+                  {discount > 0 && <span className="text-xs font-semibold text-sale">-{discount}%</span>}
                 </>
               )}
             </div>
-            <p className="text-[11px] text-gray-500">
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
               {unit}{minQty ? ` (Min. ${minQty})` : ''}
             </p>
           </div>
 
-          {/* Add to Cart Button */}
+          {/* Add to Cart — same height, width and position on every card */}
           <button
-            className="mt-1 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-sale text-xs font-semibold text-sale transition-colors hover:bg-sale hover:text-white disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
+            type="button"
+            className={`mt-1.5 flex h-10 w-full items-center justify-center gap-1.5 rounded-full border text-xs font-bold transition-all duration-200 sm:text-[13px] disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground ${
+              added
+                ? 'border-sale bg-sale text-white'
+                : 'border-primary text-primary hover:border-sale hover:bg-sale hover:text-white focus-visible:border-sale focus-visible:bg-sale focus-visible:text-white'
+            }`}
             onClick={handleAddToCart}
             disabled={isLoading || product.stock === 0}
+            aria-live="polite"
           >
             {isLoading ? (
-              <svg className="animate-spin h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
               </svg>
+            ) : added ? (
+              <Check className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <ShoppingCart className="h-3.5 w-3.5" />
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
             )}
-            {isLoading ? t('adding') : product.stock === 0 ? t('outOfStock') : t('addToBagBtn')}
+            {isLoading ? t('adding') : product.stock === 0 ? t('outOfStock') : added ? 'Added' : t('addToBagBtn')}
           </button>
         </div>
       </article>

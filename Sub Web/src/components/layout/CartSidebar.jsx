@@ -10,7 +10,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 
 const CartSidebar = () => {
   const { cart, removeFromCart, updateCartItem } = useCartStore();
-  const { isCartSidebarOpen, openCartSidebar, closeCartSidebar, toggleCartSidebar } = useUIStore();
+  const { isCartSidebarOpen, openCartSidebar, closeCartSidebar, toggleCartSidebar, isMobileMenuOpen } = useUIStore();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
@@ -82,7 +82,7 @@ const CartSidebar = () => {
   return (
     <>
       {/* ── Orbit Cart floating widget — hidden on checkout page ── */}
-      {!isCartSidebarOpen && !isCheckoutPage && (
+      {!isCartSidebarOpen && !isMobileMenuOpen && !isCheckoutPage && (
         <div className="orbit-cart-wrap">
           <button
             className="orbit-cart-btn"
@@ -90,26 +90,8 @@ const CartSidebar = () => {
             aria-label={`Open cart — ${totalItems} items`}
           >
             <span className="orbit-cart-face">
-              {/* ShoppingBasket icon — exact 7-path SVG from Design No. 10 */}
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ width: 30, height: 30 }}
-                aria-hidden="true"
-              >
-                <path d="m15 11-1 9" />
-                <path d="m19 11-4-7" />
-                <path d="M2 11h20" />
-                <path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4" />
-                <path d="M4.5 15.5h15" />
-                <path d="m5 11 4-7" />
-                <path d="m9 11 1 9" />
-              </svg>
+              {/* Orbit Cart (design 18) — shopping bag icon */}
+              <ShoppingBag style={{ width: 30, height: 30 }} strokeWidth={1.75} aria-hidden="true" />
               <span className="orbit-cart-items">{totalItems} items</span>
               {totalItems > 0 && (
                 <span className="orbit-cart-badge" aria-hidden="true">
@@ -244,9 +226,6 @@ const CartSidebar = () => {
                         </div>
                       </div>
 
-                      <div className="text-xs text-gray-400 mt-1">
-                        ৳{parseFloat(item.price).toFixed(2)} each
-                      </div>
                     </div>
                   </motion.div>
                 ))
@@ -261,10 +240,6 @@ const CartSidebar = () => {
                   <span className="text-gray-600">Subtotal ({totalItems} items)</span>
                   <span className="font-bold text-gray-900 text-base">৳{subtotal.toFixed(2)}</span>
                 </div>
-
-                <p className="text-xs text-gray-500">
-                  Shipping calculated at checkout
-                </p>
 
                 {/* Action Buttons */}
                 <div className="space-y-2 pt-1">

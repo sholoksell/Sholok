@@ -27,16 +27,16 @@ export default function TrendingSection({ products = [] }) {
   if (!products || products.length === 0) return null;
 
   return (
-    <section className="bg-white py-8 border-t border-gray-100">
+    <section id="trending" aria-labelledby="trending-title" className="scroll-mt-24 border-t border-gray-100 bg-white py-8 md:py-10">
       <div className="container mx-auto px-4 lg:px-6">
 
         {/* Header row */}
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900 leading-tight">Trending Items</h2>
-            <p className="text-sm text-gray-500 mt-1">Popular picks worth discovering.</p>
+            <h2 id="trending-title" className="font-display text-2xl font-extrabold leading-tight text-foreground md:text-3xl">Trending Items</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Popular picks worth discovering.</p>
           </div>
-          <Link to="/category/trending" className="flex items-center gap-1 text-sm font-semibold text-primary hover:text-sale transition-colors mt-1">
+          <Link to="/category/trending" className="mt-1 flex h-9 items-center gap-1 rounded-full border border-primary px-4 text-sm font-semibold text-primary transition-colors duration-200 hover:border-sale hover:bg-sale hover:text-white">
             View All <ChevronRight className="h-4 w-4" />
           </Link>
         </div>
@@ -48,7 +48,7 @@ export default function TrendingSection({ products = [] }) {
               role="tab"
               aria-selected={activeCategory === 'all'}
               onClick={() => setActiveCategory('all')}
-              className={`shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors ${
+              className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition-colors duration-200 ${
                 activeCategory === 'all'
                   ? 'border-primary bg-primary text-white shadow-sm'
                   : 'border-gray-200 bg-white text-gray-600 hover:border-primary hover:text-primary'
@@ -62,7 +62,7 @@ export default function TrendingSection({ products = [] }) {
                 role="tab"
                 aria-selected={activeCategory === cat.id}
                 onClick={() => setActiveCategory(cat.id)}
-                className={`shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors ${
+                className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition-colors duration-200 ${
                   activeCategory === cat.id
                     ? 'border-primary bg-primary text-white shadow-sm'
                     : 'border-gray-200 bg-white text-gray-600 hover:border-primary hover:text-primary'
