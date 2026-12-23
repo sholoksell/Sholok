@@ -8,7 +8,7 @@ Standalone React/Vite SPA (own hostname, served from the web-root `/`). It talks
 Optional env at build time: `VITE_API_BASE` (default `/news-api`), `VITE_NEWS_SITE_URL` (default `/news/`).
 
 ## Hosting (needs a real DNS name — see report)
-The platform spec asks for `https://sholok.news.vendor`. `.vendor` is not a registered TLD, so that name cannot be resolved/issued a certificate.
+Live host: https://news-vendor.sholok.com (the spec name sholok.news.vendor is not a resolvable TLD). DNS A record is in /etc/bind/zones/db.sholok.com; nginx vhost /etc/nginx/sites-available/news-vendor.sholok.com; SSL via certbot.
 Once a real hostname exists (A record -> the VPS), add an nginx server block:
 
     server {
