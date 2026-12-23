@@ -72,7 +72,7 @@ export function Login() {
       {box && (
         <div className={`mb-4 p-3.5 rounded-xl border text-sm flex gap-3 ${box.cls}`}>
           <box.icon size={18} className="flex-shrink-0 mt-0.5" />
-          <div><p className="font-semibold">{box.title}</p><p className="mt-0.5">{blocked.message}</p>{blocked.reason && <p className="mt-1 text-xs"><b>Reason:</b> {blocked.reason}</p>}</div>
+          <div><p className="font-semibold">{box.title}</p><p className="mt-0.5">{blocked.message}</p>{blocked.reason && <p className="mt-1 text-xs"><b>{blocked.code === 'VENDOR_PENDING' ? 'Note from Sholok News:' : 'Reason:'}</b> {blocked.reason}</p>}</div>
         </div>
       )}
       <form onSubmit={submit} className="space-y-4">

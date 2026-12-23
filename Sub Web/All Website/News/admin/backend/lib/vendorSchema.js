@@ -119,6 +119,9 @@ const TABLES = [
 
 async function ensureVendorSchema(pool) {
   for (const sql of TABLES) await pool.query(sql);
+  // additive column (idempotent): admin "request more information" note shown to a pending applicant
+  const [[c]] = await pool.query("SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='vendors' AND COLUMN_NAME='info_request'");
+  if (!Number(c.n)) await pool.query('ALTER TABLE vendors ADD COLUMN info_request TEXT NULL');
 }
 
 module.exports = { ensureVendorSchema };

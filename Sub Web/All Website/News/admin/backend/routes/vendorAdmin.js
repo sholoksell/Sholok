@@ -25,7 +25,7 @@ function vendorRow(v, extra = {}) {
     id: v.id, vendor_code: v.vendor_code, name: v.name, contact_person: v.contact_person, email: v.email, mobile: v.mobile,
     organization: v.organization, vendor_type: v.vendor_type, vendor_type_label: U.VENDOR_TYPE_LABELS[v.vendor_type],
     country: v.country, division: v.division, district: v.district, upazila: v.upazila, address: v.address, website: v.website, logo: v.logo,
-    status: v.status, rejection_reason: v.rejection_reason, suspension_reason: v.suspension_reason,
+    status: v.status, info_request: v.info_request || null, rejection_reason: v.rejection_reason, suspension_reason: v.suspension_reason,
     email_verified: !!v.email_verified, docs_verified: !!v.docs_verified, permissions: U.parsePermissions(v.permissions),
     approved_at: ts(v.approved_at), last_login: ts(v.last_login), created_at: ts(v.created_at),
     reset_requested: !!(v.reset_token_hash && v.reset_expires && new Date(v.reset_expires) > new Date()), ...extra,
@@ -129,7 +129,7 @@ async function setVendorStatus(req, res, { from, to, needReason, label }) {
   const [[v]] = await pool.query('SELECT * FROM vendors WHERE id=?', [id]);
   if (!v) return res.status(404).json({ message: 'Vendor not found' });
   const sets = ['status=?', 'token_version=token_version+1']; const p = [to];
-  if (to === 'approved') { sets.push('approved_by=?', 'approved_at=NOW()', 'rejection_reason=NULL', 'suspension_reason=NULL'); p.push(req.admin.id); }
+  if (to === 'approved') { sets.push('approved_by=?', 'approved_at=NOW()', 'rejection_reason=NULL', 'suspension_reason=NULL', 'info_request=NULL'); p.push(req.admin.id); }
   if (to === 'rejected') { sets.push('rejection_reason=?'); p.push(reason); }
   if (to === 'suspended') { sets.push('suspension_reason=?'); p.push(reason); }
   const [r] = await pool.query(`UPDATE vendors SET ${sets.join(',')} WHERE id=? AND status IN (${from.map(() => '?').join(',')})`, [...p, id, ...from]);
@@ -148,6 +148,18 @@ router.post('/vendors/:id/approve', MANAGE, wrap((req, res) => setVendorStatus(r
 router.post('/vendors/:id/reject', MANAGE, wrap((req, res) => setVendorStatus(req, res, { from: ['pending', 'approved'], to: 'rejected', needReason: true, label: 'reject' })));
 router.post('/vendors/:id/suspend', MANAGE, wrap((req, res) => setVendorStatus(req, res, { from: ['approved'], to: 'suspended', needReason: true, label: 'suspend' })));
 router.post('/vendors/:id/reactivate', MANAGE, wrap((req, res) => setVendorStatus(req, res, { from: ['suspended'], to: 'approved', label: 'reactivate' })));
+
+router.post('/vendors/:id/request-info', MANAGE, wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10) || 0;
+  const message = String(req.body.message || '').trim().slice(0, 1000);
+  if (!message) return res.status(422).json({ message: 'Write what additional information is needed' });
+  const [r] = await pool.query("UPDATE vendors SET info_request=? WHERE id=? AND status='pending'", [message, id]);
+  if (!r.affectedRows) return res.status(409).json({ message: 'Only pending applications can be sent an information request.' });
+  await alog(req, { vendorId: id, action: 'vendor_info_requested', entityType: 'vendor', entityId: id, details: message });
+  await U.notify(null, id, 'vendor_info_requested', 'More information needed', message);
+  const [[nv]] = await pool.query('SELECT * FROM vendors WHERE id=?', [id]);
+  res.json(vendorRow(nv));
+}));
 
 router.post('/vendors/:id/verify', MANAGE, wrap(async (req, res) => {
   const id = parseInt(req.params.id, 10) || 0;

@@ -127,7 +127,7 @@ router.post('/auth/login', limLogin, wrap(async (req, res) => {
   if (v.status !== 'approved') {
     return res.status(403).json({
       code: 'VENDOR_' + v.status.toUpperCase(), status: v.status, message: STATUS_MSG[v.status],
-      reason: v.status === 'rejected' ? v.rejection_reason : v.status === 'suspended' ? v.suspension_reason : null,
+      reason: v.status === 'rejected' ? v.rejection_reason : v.status === 'suspended' ? v.suspension_reason : v.status === 'pending' ? v.info_request : null,
     });
   }
   await pool.query('UPDATE vendors SET failed_logins=0, locked_until=NULL, last_login=NOW() WHERE id=?', [v.id]);
