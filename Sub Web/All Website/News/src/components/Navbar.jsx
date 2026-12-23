@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import { fetchSearch } from '../utils/api';
+import { VENDOR_PORTAL_URL } from '../config';
 
 const NAV_CATS = [
   'home', 'national', 'international', 'sports',
@@ -137,6 +138,10 @@ export default function Navbar() {
               {new Date().toLocaleDateString(isBn ? 'bn-BD' : 'en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
             <div className="flex items-center gap-2 ml-auto">
+              <a href={VENDOR_PORTAL_URL} target="_blank" rel="noopener" data-testid="vendor-login" className={`text-xs font-semibold bg-secondary-600 hover:bg-secondary-700 px-3 py-1 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap ${isBn ? 'font-bangla' : ''}`} style={{ background: '#D31710' }}>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                {isBn ? 'ভেন্ডর লগইন' : 'Vendor Login'}
+              </a>
               <button onClick={toggleLanguage} className={`text-xs font-semibold bg-white/15 hover:bg-white/25 px-3 py-1 rounded-full transition-colors flex items-center gap-1.5 ${isBn ? 'font-bangla' : ''}`}>
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />

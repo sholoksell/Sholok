@@ -11,6 +11,18 @@ const NAV = [
   { to: '/categories', label: 'Categories', icon: '🗂️' },
   { to: '/authors', label: 'Authors', icon: '👤' },
   { to: '/media', label: 'Media Library', icon: '🖼️' },
+  { heading: 'Vendor Management', roles: ['super_admin', 'news_manager', 'editor'] },
+  { to: '/vendor-overview', label: 'Vendor Overview', icon: '🏢', roles: ['super_admin', 'news_manager', 'editor'] },
+  { to: '/vendors', label: 'All Vendors', icon: '👥', roles: ['super_admin', 'news_manager'] },
+  { to: '/vendors?status=pending', label: 'Pending Vendors', icon: '⏳', roles: ['super_admin', 'news_manager'] },
+  { to: '/vendors?status=approved', label: 'Approved Vendors', icon: '✅', roles: ['super_admin', 'news_manager'] },
+  { to: '/vendors?status=rejected', label: 'Rejected Vendors', icon: '🚫', roles: ['super_admin', 'news_manager'] },
+  { to: '/vendors?status=suspended', label: 'Suspended Vendors', icon: '⏸️', roles: ['super_admin', 'news_manager'] },
+  { to: '/vendor-news', label: 'Vendor News & Approval', icon: '📝', roles: ['super_admin', 'news_manager', 'editor'] },
+  { to: '/vendor-media', label: 'Vendor Media', icon: '📷', roles: ['super_admin', 'news_manager'] },
+  { to: '/vendor-messages', label: 'Vendor Messages', icon: '💬', roles: ['super_admin', 'news_manager', 'editor'] },
+  { to: '/vendor-logs', label: 'Activity Logs', icon: '📜', roles: ['super_admin', 'news_manager', 'editor'] },
+  { to: '/vendor-reports', label: 'Vendor Reports', icon: '📈', roles: ['super_admin', 'news_manager', 'editor'] },
 ];
 
 export default function Layout({ children }) {
@@ -41,8 +53,11 @@ export default function Layout({ children }) {
 
       {/* Nav */}
       <nav style={{ flex: 1, padding: '12px 0', overflowY: 'auto' }}>
-        {NAV.map(({ to, label, icon }) => {
-          const active = location.pathname === to || (to !== '/dashboard' && location.pathname.startsWith(to));
+        {NAV.filter((n) => !n.roles || n.roles.includes(user?.role)).map((n) => {
+          if (n.heading) return <div key={n.heading} style={{ padding: '16px 20px 6px', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)', fontWeight: 700 }}>{n.heading}</div>;
+          const { to, label, icon } = n;
+          const [tp, tq] = to.split('?');
+          const active = tq ? (location.pathname === tp && location.search === '?' + tq) : (tp === '/vendors' ? (location.pathname === '/vendors' && !location.search) || location.pathname.startsWith('/vendors/') : (location.pathname === tp || (tp !== '/dashboard' && location.pathname.startsWith(tp))));
           return (
             <Link key={to} to={to} onClick={() => setSidebarOpen(false)} style={{
               display: 'flex', alignItems: 'center', gap: 10,

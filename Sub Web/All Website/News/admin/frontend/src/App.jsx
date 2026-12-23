@@ -9,6 +9,7 @@ import NewsForm from './pages/NewsForm';
 import Categories from './pages/Categories';
 import Authors from './pages/Authors';
 import Media from './pages/Media';
+import { VendorOverview, VendorList, VendorDetail, VendorNews, VendorNewsReview, VendorMedia, VendorLogs, VendorReports, VendorMessages } from './pages/VendorAdmin';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -59,6 +60,15 @@ export default function App() {
         <Route path="/categories" element={<ProtectedRoute><Layout><ErrorBoundary><Categories /></ErrorBoundary></Layout></ProtectedRoute>} />
         <Route path="/authors" element={<ProtectedRoute><Layout><ErrorBoundary><Authors /></ErrorBoundary></Layout></ProtectedRoute>} />
         <Route path="/media" element={<ProtectedRoute><Layout><ErrorBoundary><Media /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendor-overview" element={<ProtectedRoute><Layout><ErrorBoundary><VendorOverview /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendors" element={<ProtectedRoute><Layout><ErrorBoundary><VendorList /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendors/:id" element={<ProtectedRoute><Layout><ErrorBoundary><VendorDetail /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendor-news" element={<ProtectedRoute><Layout><ErrorBoundary><VendorNews /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendor-news/:id" element={<ProtectedRoute><Layout><ErrorBoundary><VendorNewsReview /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendor-media" element={<ProtectedRoute><Layout><ErrorBoundary><VendorMedia /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendor-logs" element={<ProtectedRoute><Layout><ErrorBoundary><VendorLogs /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendor-reports" element={<ProtectedRoute><Layout><ErrorBoundary><VendorReports /></ErrorBoundary></Layout></ProtectedRoute>} />
+        <Route path="/vendor-messages" element={<ProtectedRoute><Layout><ErrorBoundary><VendorMessages /></ErrorBoundary></Layout></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </AuthCtx.Provider>
