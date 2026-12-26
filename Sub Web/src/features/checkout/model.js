@@ -41,7 +41,7 @@ export const fromApi = (a) => ({
   id: String(a._id), isDefault: !!a.isDefault, complete: a.complete !== false,
   fullName: a.name || '', phone: a.phone || '', division: a.division || '', district: a.district || a.city || '', area: a.area || '',
   otherArea: a.otherArea || '', street: a.street || '', landmark: a.landmark || '', notes: a.deliveryInstructions || '', label: a.label === 'Office' ? 'Office' : 'Home',
-  legacyLine: !a.division ? [a.street, a.state, a.city, a.zipCode].filter(Boolean).join(', ') : '',
+  rawLabel: a.label || '', legacyCity: a.city || '', legacyLine: !a.division ? [a.street, a.state, a.city, a.zipCode].filter(Boolean).join(', ') : '',
 });
 
 /** Reference Address -> backend payload (saved address or inline order address). */
@@ -67,4 +67,11 @@ const fmtDay = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'sh
 export function estimateText(days) {
   const d = Number(days) > 0 ? Number(days) : 3;
   return `Estimated delivery: ${fmtDay(new Date(Date.now() + d * 86400000))} – ${fmtDay(new Date(Date.now() + (d + 2) * 86400000))}`;
+}
+
+/** An older address (saved before divisions/areas existed) -> a prefilled draft the customer only has to complete. */
+export function legacyDraft(item, customer) {
+  const parts = String(item.rawLabel || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const loc = parts.length === 3 ? { area: parts[0], district: parts[1], division: parts[2] } : {};
+  return normalizeAddress({ ...blankAddress, fullName: item.fullName || customer?.name || '', phone: item.phone || customer?.phone || '', ...loc, street: '', label: 'Home' });
 }

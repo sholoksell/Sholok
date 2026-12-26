@@ -16,6 +16,7 @@ import AddressEditor from './AddressEditor';
 import {
   OTHER_AREA, blankAddress, clampQuantity, money, paymentNames, progressLabels, paymentInstruction, validateAddress,
   normalizeAddress, fromApi, toApi, addressLines, estimateText,
+  legacyDraft,
 } from './model';
 import './checkout.css';
 
@@ -49,19 +50,19 @@ function AddressCard({ address, selected = false, radioName, onSelect, actions, 
     <article className={`saved-address-card ${selected ? 'is-selected' : ''}`} data-testid={testId}>
       {onSelect && (
         <label className="address-radio">
-          <input type="radio" name={radioName} checked={selected} disabled={address.complete === false} onChange={onSelect} aria-label={`Select address for ${address.fullName}`} />
+          <input type="radio" name={radioName} checked={selected} onChange={onSelect} aria-label={`Select address for ${address.fullName}`} />
         </label>
       )}
       <div className="saved-address-copy">
         <div className="saved-address-title">
-          <strong>{address.fullName}</strong>
+          <strong>{address.fullName || 'Saved location'}</strong>
           {address.isDefault && <span className="default-badge" data-testid="default-badge"><Star size={12} fill="currentColor" />Default</span>}
           <span className="address-label-badge">{address.label}</span>
           {address.complete === false && <span className="address-label-badge">Needs update</span>}
         </div>
         <p>{address.phone}</p>
         <p>{addressLines(address)}</p>
-        {address.complete === false && <small>Add your division, district and area (Edit) to use this address at checkout.</small>}
+        {address.complete === false && <small>Select this address to add its division, district, area and street.</small>}
         {address.landmark && <small>Landmark: {address.landmark}</small>}
         {address.notes && <small>Delivery note: {address.notes}</small>}
       </div>
@@ -147,8 +148,12 @@ export default function Checkout({ customer }) {
     else { setSelectedAddressId(null); if (!mapped.length) setAddress(startAddress); }
     return mapped;
   };
+  // remembered choice only (the address data itself always comes from the API)
+  const prefKey = `sholok_checkout_selected_address_${customer?._id || customer?.id || ''}`;
+  const readPref = () => { try { return localStorage.getItem(prefKey); } catch { return null; } };
+  useEffect(() => { try { if (selectedAddressId) localStorage.setItem(prefKey, selectedAddressId); } catch { /* storage unavailable */ } }, [selectedAddressId]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadAddresses = async () => {
-    try { applyList(await addressService.getAll(), selectedAddressId); setAddrStatus('ready'); } catch { setAddrStatus('error'); }
+    try { applyList(await addressService.getAll(), selectedAddressId ?? readPref()); setAddrStatus('ready'); } catch { setAddrStatus('error'); }
   };
   useEffect(() => { loadAddresses(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -253,7 +258,7 @@ export default function Checkout({ customer }) {
     couponPending.current = true; setCouponError(false); setCouponMessage('Checking code…'); setCouponInput(code); setAppliedCoupon(code);
   }
   function startAddAddress() { setDraft({ ...blankAddress, fullName: customer?.name || '', phone: customer?.phone || '' }); setDraftErrors({}); setDraftFormError(''); setDraftSave(true); setAddOpen(true); }
-  function startEditAddress(item) { setBookOpen(false); setDraft(normalizeAddress(item)); setDraftErrors({}); setDraftFormError(''); setEditId(item.id); setEditOpen(true); }
+  function startEditAddress(item) { setBookOpen(false); setDraft(item.complete ? normalizeAddress(item) : legacyDraft(item, customer)); setDraftErrors({}); setDraftFormError(''); setEditId(item.id); setEditOpen(true); }
 
   async function saveDraft(editing) {
     if (draftBusy) return;
@@ -268,7 +273,7 @@ export default function Checkout({ customer }) {
       if (editing) {
         const current = addressBook.find((a) => a.id === editId);
         const list = await addressService.update(editId, toApi(draft, { isDefault: !!current?.isDefault }));
-        applyList(list, selectedAddressId === editId ? editId : selectedAddressId);
+        applyList(list, selectedAddressId === editId || !selectedAddressId ? editId : selectedAddressId);
         setEditOpen(false); setEditId(null);
       } else {
         const { list, createdId } = await addressService.createAndSelect(toApi(draft, { isDefault: addressBook.length === 0 }));
@@ -294,7 +299,8 @@ export default function Checkout({ customer }) {
   function chooseAddress(id = selectionCandidate) {
     if (!id) return;
     const chosen = addressBook.find((item) => item.id === id);
-    if (!chosen || !chosen.complete) return;
+    if (!chosen) return;
+    if (!chosen.complete) { setSelectionOpen(false); startEditAddress(chosen); return; }
     setSelectedAddressId(chosen.id); setOneTime(false); setAddress(normalizeAddress(chosen)); setSelectionOpen(false); setErrors({}); setOrderError(''); setProgressStep(1);
   }
 
@@ -404,7 +410,7 @@ export default function Checkout({ customer }) {
                     <div className="checkout-address-choice">
                       {hasSelection && currentCard
                         ? <AddressCard testId="selected-address" address={{ ...currentCard, isDefault: !!defaultAddress && selectedAddressId === defaultAddress.id }} />
-                        : <p className="notice" role="alert">Select a delivery address to continue. Older addresses without a division, district and area must be edited first.</p>}
+                        : <p className="notice" role="alert">Select a delivery address to continue. Older addresses need a division, district, area and street first.{' '}<Button type="button" variant="control" className="text-action" data-testid="complete-address" onClick={() => startEditAddress(addressBook.find((a) => a.isDefault) || addressBook[0])}>Complete address</Button></p>}
                       <div className="address-card-controls">
                         {addressBook.length > 1 && <Button type="button" variant="control" className="text-action" data-testid="change-address" onClick={() => { setSelectionCandidate(selectedAddressId ?? defaultAddress?.id ?? addressBook[0]?.id ?? null); setSelectionOpen(true); }}>Change address</Button>}
                         <Button type="button" variant="control" className="text-action" data-testid="add-new-address" onClick={startAddAddress}><PlusCircle size={16} />Add new address</Button>
