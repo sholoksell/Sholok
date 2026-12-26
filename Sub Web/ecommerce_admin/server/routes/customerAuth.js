@@ -384,6 +384,10 @@ router.post('/orders', customerAuthMiddleware, async (req, res) => {
       _id: it.id, productId: it.product_id, productName: it.product_name,
       quantity: it.quantity, price: it.price, total: it.total,
     })));
+    try {
+      const [[sh]] = await pool.query('SELECT shipment_number FROM shipments WHERE order_id = ? ORDER BY id LIMIT 1', [orderId]);
+      if (sh) response.shipmentNumber = sh.shipment_number;
+    } catch { /* shipment info is optional */ }
 
     // Fire-and-forget confirmation email
     if (sendMail && renderOrderConfirmationHtml) {
@@ -698,7 +702,7 @@ const publicQuote = (q) => ({
 router.post('/checkout/quote', customerAuthMiddleware, async (req, res) => {
   try {
     const b = req.body || {};
-    const q = await buildQuote(pool, req.customer.id, { items: b.items, addressId: b.addressId, couponCode: b.couponCode });
+    const q = await buildQuote(pool, req.customer.id, { items: b.items, addressId: b.addressId, previewAddress: b.previewAddress, couponCode: b.couponCode });
     res.json(publicQuote(q));
   } catch (error) {
     console.error('checkout quote error:', error);

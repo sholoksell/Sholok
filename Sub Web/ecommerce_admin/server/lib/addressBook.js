@@ -101,6 +101,17 @@ async function validateAddress(body = {}) {
   return { errors, value: Object.keys(errors).length ? null : v };
 }
 
+/** Location-only check (used for the delivery-fee preview while the customer is still typing an address). */
+async function validateLocation(body = {}) {
+  const errors = {};
+  const v = { division: str(body.division, 100), district: str(body.district ?? body.city, 100), area: str(body.area, 200), otherArea: '' };
+  const sets = await loadLocationSets(v.division, v.district);
+  if (!sets.divisions.has(v.division)) errors.division = 'Please select a valid division.';
+  else if (!sets.districts.has(v.district)) errors.district = 'Please select a district in this division.';
+  else if (v.area && v.area !== OTHER_AREA && !sets.areas.has(v.area)) errors.area = 'Please select a valid area for this district.';
+  return { errors, value: Object.keys(errors).length ? null : v };
+}
+
 function isCompleteRow(row) {
   return !!(row.name && row.phone && normalizePhone(row.phone) && row.division && row.city && (row.area || row.other_area) && row.street);
 }
@@ -123,4 +134,4 @@ async function listAddresses(db, customerId) {
   return rows.map(fmtAddr);
 }
 
-module.exports = { ensureAddressSchema, validateAddress, normalizePhone, fmtAddr, listAddresses, isCompleteRow, OTHER_AREA, MAX_ADDRESSES };
+module.exports = { ensureAddressSchema, validateAddress, validateLocation, normalizePhone, fmtAddr, listAddresses, isCompleteRow, OTHER_AREA, MAX_ADDRESSES };
