@@ -412,7 +412,7 @@ export default function Checkout({ customer }) {
                         ? <AddressCard testId="selected-address" address={{ ...currentCard, isDefault: !!defaultAddress && selectedAddressId === defaultAddress.id }} />
                         : <p className="notice" role="alert">Select a delivery address to continue. Older addresses need a division, district, area and street first.{' '}<Button type="button" variant="control" className="text-action" data-testid="complete-address" onClick={() => startEditAddress(addressBook.find((a) => a.isDefault) || addressBook[0])}>Complete address</Button></p>}
                       <div className="address-card-controls">
-                        {addressBook.length > 1 && <Button type="button" variant="control" className="text-action" data-testid="change-address" onClick={() => { setSelectionCandidate(selectedAddressId ?? defaultAddress?.id ?? addressBook[0]?.id ?? null); setSelectionOpen(true); }}>Change address</Button>}
+                        {addressBook.length > 0 && <Button type="button" variant="control" className="text-action" data-testid="change-address" onClick={() => { setSelectionCandidate(selectedAddressId ?? defaultAddress?.id ?? addressBook[0]?.id ?? null); setSelectionOpen(true); }}>Change address</Button>}
                         <Button type="button" variant="control" className="text-action" data-testid="add-new-address" onClick={startAddAddress}><PlusCircle size={16} />Add new address</Button>
                         <Button type="button" variant="control" className="text-action" onClick={() => setBookOpen(true)}><BookUser size={16} />Manage address book</Button>
                       </div>
@@ -422,6 +422,10 @@ export default function Checkout({ customer }) {
                     <>
                       <AddressEditor value={address} onChange={updateCheckoutAddress} errors={errors} prefix="checkout" compact />
                       <div className="address-bottom"><label className="save-address"><input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />Save this address to your Address Book</label></div>
+                      <div className="address-card-controls">
+                        <Button type="button" variant="control" className="text-action" data-testid="add-new-address" onClick={startAddAddress}><PlusCircle size={16} />Add new address</Button>
+                        <Button type="button" variant="control" className="text-action" onClick={() => setBookOpen(true)}><BookUser size={16} />Manage address book</Button>
+                      </div>
                     </>
                   )}
                 </Section>
