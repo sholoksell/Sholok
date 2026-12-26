@@ -1,6 +1,7 @@
 ﻿const express = require('express');
 const router  = express.Router();
 const pool    = require('../db');
+const { computeDeliveryCharge } = require('../lib/deliveryCharge');
 const auth    = require('../middleware/auth');
 
 // ── Auto-create tables ────────────────────────────────────────────────────────
@@ -718,118 +719,9 @@ router.get('/store-locations', async (req, res) => {
 
 router.get('/charge', async (req, res) => {
   const { division, district, area, weight = 1 } = req.query;
-  // When no storeLocation is passed, default to the buyer's division so the
-  // same-division store assignment is chosen (e.g. Dhaka buyer => Dhaka store => 100).
-  const storeLocation = req.query.storeLocation || division || undefined;
-  const kg = Math.max(1, parseFloat(weight) || 1);
   try {
-    // Check if this area is explicitly disabled
-    if (division && district && area) {
-      const aKey = `${division}|${district}|${area}`;
-      const [disabledRows] = await pool.query(
-        `SELECT status FROM delivery_area_overrides WHERE area_key = ? AND status = 'Disable' LIMIT 1`,
-        [aKey]
-      );
-      if (disabledRows.length) {
-        return res.json({ charge: null, groupName: null, matched: false, disabled: true });
-      }
-    }
-
-    let row;
-    // 1. Precise lookup by area_id — only active rate groups
-    if (division && district && area) {
-      const aKey = `${division}|${district}|${area}`;
-      const [rows] = await pool.query(
-        `SELECT g.base_rate, g.additional_per_kg, g.weight_slabs, g.name AS group_name, g.is_active,
-                a.district, a.division, a.area,
-                o.base_rate AS override_base, o.additional_per_kg AS override_additional, o.weight_slabs AS override_slabs
-         FROM delivery_area_assignments a
-         JOIN delivery_rate_groups g ON g.id = a.group_id AND g.is_active = 1
-         LEFT JOIN delivery_zone_rate_overrides o ON o.assignment_key = a.assignment_key
-         WHERE a.area_id = ? AND (? IS NULL OR a.store_location = ?)
-         ORDER BY CASE WHEN a.store_location = ? THEN 0 ELSE 1 END
-         LIMIT 1`,
-        [aKey, storeLocation || null, storeLocation || null, storeLocation || '']
-      );
-      if (rows.length) row = rows[0];
-    }
-    // 2. Fallback: exact area + district match
-    if (!row && area && district) {
-      const [rows] = await pool.query(
-        `SELECT g.base_rate, g.additional_per_kg, g.weight_slabs, g.name AS group_name,
-                a.district, a.division, a.area,
-                o.base_rate AS override_base, o.additional_per_kg AS override_additional, o.weight_slabs AS override_slabs
-         FROM delivery_area_assignments a
-         JOIN delivery_rate_groups g ON g.id = a.group_id AND g.is_active = 1
-         LEFT JOIN delivery_zone_rate_overrides o ON o.assignment_key = a.assignment_key
-         WHERE LOWER(a.area) = LOWER(?) AND LOWER(a.district) = LOWER(?)
-         LIMIT 1`,
-        [area, district]
-      );
-      if (rows.length) row = rows[0];
-    }
-    // 3. District-only fallback
-    if (!row && district) {
-      const [rows] = await pool.query(
-        `SELECT g.base_rate, g.additional_per_kg, g.weight_slabs, g.name AS group_name,
-                a.district, a.division, a.area,
-                o.base_rate AS override_base, o.additional_per_kg AS override_additional, o.weight_slabs AS override_slabs
-         FROM delivery_area_assignments a
-         JOIN delivery_rate_groups g ON g.id = a.group_id AND g.is_active = 1
-         LEFT JOIN delivery_zone_rate_overrides o ON o.assignment_key = a.assignment_key
-         WHERE LOWER(a.district) = LOWER(?)
-         LIMIT 1`,
-        [district]
-      );
-      if (rows.length) row = rows[0];
-    }
-    // 4. Final fallback: delivery_areas table
-    if (!row) {
-      let legacyCharge = null;
-      if (area && district) {
-        const [lr] = await pool.query(
-          `SELECT delivery_charge FROM delivery_areas
-           WHERE LOWER(name) = LOWER(?) AND LOWER(city) = LOWER(?) AND is_active = 1 LIMIT 1`,
-          [area, district]
-        );
-        if (lr.length) legacyCharge = Number(lr[0].delivery_charge);
-      }
-      if (legacyCharge === null && district) {
-        const [lr] = await pool.query(
-          `SELECT MIN(delivery_charge) AS min_charge FROM delivery_areas
-           WHERE LOWER(city) = LOWER(?) AND is_active = 1`,
-          [district]
-        );
-        if (lr.length && lr[0].min_charge !== null) legacyCharge = Number(lr[0].min_charge);
-      }
-      if (legacyCharge !== null) {
-        return res.json({
-          charge: legacyCharge, base: legacyCharge, additionalPerKg: 0,
-          groupName: 'Standard Rate', district, area, matched: true, source: 'area_table',
-        });
-      }
-      return res.json({ charge: null, groupName: null, matched: false });
-    }
-
-    const base  = row.override_base != null ? Number(row.override_base) : Number(row.base_rate);
-    const extra = row.override_additional != null ? Number(row.override_additional) : Number(row.additional_per_kg);
-    const slabs = row.override_slabs || row.weight_slabs;
-
-    let charge;
-    if (slabs) {
-      const parsed = slabs.split(',').map(s => { const [m, p] = s.trim().split(':'); return { maxKg: parseFloat(m), price: parseFloat(p) }; }).filter(s => !isNaN(s.maxKg) && !isNaN(s.price));
-      const slab = parsed.find(s => kg <= s.maxKg);
-      charge = slab ? slab.price : base + extra * Math.max(0, kg - 1);
-    } else {
-      charge = kg <= 1 ? base : base + Math.ceil(kg - 1) * extra;
-    }
-
-    res.json({
-      charge, base, additionalPerKg: extra,
-      groupName: row.group_name,
-      district: row.district, division: row.division, area: row.area,
-      matched: true, source: 'rate_group',
-    });
+    // Single shared implementation (also used by checkout quote + order creation): lib/deliveryCharge.js
+    res.json(await computeDeliveryCharge(pool, { division, district, area, storeLocation: req.query.storeLocation, weight }));
   } catch (e) { res.status(500).json({ message: e.message }); }
 });
 

@@ -3,6 +3,9 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../db');
+const AB = require('../lib/addressBook');
+const { buildQuote } = require('../lib/checkoutQuote');
+const { OTHER_AREA } = AB;
 
 let sendMail, renderOrderConfirmationHtml;
 try {
@@ -42,6 +45,8 @@ const GOOGLE_VERIFY_SECRET = process.env.GOOGLE_VERIFY_SECRET || 'sholok_gv_secr
     }
   } catch (e) { console.error('[customerAuth] migration:', e.message); }
 })();
+
+AB.ensureAddressSchema().catch((e) => console.error('[customerAuth] address schema migration:', e.message));
 
 const customerAuthMiddleware = (req, res, next) => {
   const token = req.headers.authorization?.split(' ')[1];
@@ -204,7 +209,14 @@ function fmtOrder(row, items) {
     tax: row.tax,
     discount: row.discount,
     total: row.total,
+    deliveryCharge: row.delivery_charge,
+    couponCode: row.coupon_code || null,
+    shippingAddressId: row.shipping_address_id || null,
     shippingAddress: {
+      division: row.shipping_division,
+      area: row.delivery_area,
+      landmark: row.delivery_landmark,
+      deliveryInstructions: row.delivery_instructions,
       name: row.shipping_name,
       phone: row.shipping_phone,
       street: row.shipping_street,
@@ -254,299 +266,150 @@ router.get('/orders', customerAuthMiddleware, async (req, res) => {
 });
 
 // POST /customer-auth/orders — place a new order
+// Everything that affects money is recomputed here from the database (see lib/checkoutQuote.js):
+// product prices, stock, weight-based delivery charge from Admin Shipping, coupon and bundle discounts.
+// The browser only says WHAT it wants (product ids, quantities, address id, coupon code) and the total it was shown.
 router.post('/orders', customerAuthMiddleware, async (req, res) => {
+  const body = req.body || {};
+  let conn;
   try {
-    const { items, shippingAddress = {}, paymentMethod, subtotal, shippingCost, deliveryCharge, total, couponCode, discount = 0 } = req.body;
-
-    if (!items || items.length === 0) {
-      return res.status(400).json({ message: 'Cart is empty' });
+    const quote = await buildQuote(pool, req.customer.id, {
+      items: body.items, addressId: body.addressId, shippingAddress: body.shippingAddress, couponCode: body.couponCode,
+    });
+    if (!quote.ok) {
+      const first = quote.problems[0];
+      const status = ['OUT_OF_STOCK', 'PRODUCT_UNAVAILABLE', 'COUPON_INVALID'].includes(first.code) ? 409 : (first.code === 'ADDRESS_NOT_FOUND' ? 404 : 400);
+      return res.status(status).json({ message: first.message, code: first.code, problems: quote.problems, quote: publicQuote(quote) });
+    }
+    const shown = body.expectedTotal != null ? Number(body.expectedTotal) : (body.total != null ? Number(body.total) : null);
+    if (shown != null && Number.isFinite(shown) && Math.abs(shown - quote.total) > 0.009) {
+      return res.status(409).json({ code: 'QUOTE_CHANGED', message: 'Prices or the delivery charge changed. Please review the updated total and place the order again.', quote: publicQuote(quote) });
     }
 
     const paymentMap = { cod: 'cash_on_delivery', online: 'credit_card' };
-    const mappedPayment = paymentMap[paymentMethod] || 'cash_on_delivery';
+    const mappedPayment = paymentMap[body.paymentMethod] || 'cash_on_delivery';
+    const snap = quote.address;
+    const areaText = snap.area === OTHER_AREA ? (snap.otherArea || OTHER_AREA) : (snap.area || '');
 
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
 
-      // Reduce stock
-      for (const item of items) {
-        await conn.query('UPDATE products SET stock = GREATEST(0, stock - ?) WHERE id = ?', [item.quantity, item.productId]);
+    // Reserve stock atomically — never oversell
+    for (const it of quote.items) {
+      const [r] = await conn.query('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?', [it.quantity, it.productId, it.quantity]);
+      if (!r.affectedRows) {
+        await conn.rollback();
+        return res.status(409).json({ code: 'OUT_OF_STOCK', message: `"${it.name}" is no longer available in the requested quantity.` });
       }
+    }
 
-      // Generate order number
+    // Generate order number (retry on the rare concurrent collision)
+    let orderId, orderNumber;
+    for (let attempt = 0; attempt < 5; attempt++) {
       const [[{ cnt }]] = await conn.query('SELECT COUNT(*) AS cnt FROM orders');
-      const orderNumber = `ORD-${String(cnt + 1).padStart(5, '0')}`;
-
-      // Server-side weight-based delivery charge calculation (source of truth)
-      let finalDeliveryCharge = null;
-      const district = shippingAddress.city || shippingAddress.district || '';
-      const areaNameForRate = shippingAddress.areaName || shippingAddress.area || '';
-      const divisionForRate = shippingAddress.division || '';
-      if (district) {
-        try {
-          let totalWeightKg = 0;
-          for (const item of items) {
-            const pid = item.productId || item.product_id;
-            if (pid) {
-              const [wRows] = await conn.query('SELECT COALESCE(weight_kg, 0.5) AS w FROM products WHERE id = ? LIMIT 1', [pid]);
-              const w = wRows.length ? Number(wRows[0].w) : 0.5;
-              totalWeightKg += w * (item.quantity || 1);
-            } else {
-              totalWeightKg += 0.5 * (item.quantity || 1);
-            }
-          }
-          if (totalWeightKg === 0) totalWeightKg = 0.5;
-          const kg = totalWeightKg;
-
-          // Check disabled status first
-          if (divisionForRate && district && areaNameForRate) {
-            const aKey = `${divisionForRate}|${district}|${areaNameForRate}`;
-            const [disabledRows] = await conn.query(
-              `SELECT status FROM delivery_area_overrides WHERE area_key = ? AND status = 'Disable' LIMIT 1`,
-              [aKey]
-            );
-            if (disabledRows.length) {
-              finalDeliveryCharge = -1; // sentinel: area disabled, order should be blocked
-            }
-          }
-
-          if (finalDeliveryCharge !== -1) {
-            let rateRow = null;
-
-            // 1. Precise assignment_key lookup (PRIMARY KEY)
-            if (divisionForRate && district && areaNameForRate) {
-              const aKey = `${divisionForRate}|${district}|${areaNameForRate}`;
-              const [rows] = await conn.query(
-                `SELECT g.base_rate, g.additional_per_kg, g.weight_slabs, g.name AS group_name,
-                        o.base_rate AS override_base, o.additional_per_kg AS override_additional, o.weight_slabs AS override_slabs
-                 FROM delivery_area_assignments a
-                 JOIN delivery_rate_groups g ON g.id = a.group_id
-                 LEFT JOIN delivery_zone_rate_overrides o ON o.assignment_key = a.assignment_key
-                 WHERE a.assignment_key = ?
-                 LIMIT 1`,
-                [aKey]
-              );
-              if (rows.length) rateRow = rows[0];
-            }
-            // 2. Fallback: exact area + district name match (case-insensitive)
-            if (!rateRow && areaNameForRate && district) {
-              const [rows] = await conn.query(
-                `SELECT g.base_rate, g.additional_per_kg, g.weight_slabs, g.name AS group_name,
-                        o.base_rate AS override_base, o.additional_per_kg AS override_additional, o.weight_slabs AS override_slabs
-                 FROM delivery_area_assignments a
-                 JOIN delivery_rate_groups g ON g.id = a.group_id
-                 LEFT JOIN delivery_zone_rate_overrides o ON o.assignment_key = a.assignment_key
-                 WHERE LOWER(a.area) = LOWER(?) AND LOWER(a.district) = LOWER(?)
-                 LIMIT 1`,
-                [areaNameForRate, district]
-              );
-              if (rows.length) rateRow = rows[0];
-            }
-            // 3. District-only fallback
-            if (!rateRow && district) {
-              const [rows] = await conn.query(
-                `SELECT g.base_rate, g.additional_per_kg, g.weight_slabs, g.name AS group_name,
-                        o.base_rate AS override_base, o.additional_per_kg AS override_additional, o.weight_slabs AS override_slabs
-                 FROM delivery_area_assignments a
-                 JOIN delivery_rate_groups g ON g.id = a.group_id
-                 LEFT JOIN delivery_zone_rate_overrides o ON o.assignment_key = a.assignment_key
-                 WHERE LOWER(a.district) = LOWER(?)
-                 LIMIT 1`,
-                [district]
-              );
-              if (rows.length) rateRow = rows[0];
-            }
-
-            if (rateRow) {
-              const base  = rateRow.override_base != null ? Number(rateRow.override_base) : Number(rateRow.base_rate);
-              const extra = rateRow.override_additional != null ? Number(rateRow.override_additional) : Number(rateRow.additional_per_kg);
-              const slabs = rateRow.override_slabs || rateRow.weight_slabs;
-              if (slabs) {
-                const parsed = slabs.split(',').map(s => { const [m, p] = s.trim().split(':'); return { maxKg: parseFloat(m), price: parseFloat(p) }; }).filter(s => !isNaN(s.maxKg) && !isNaN(s.price));
-                const slab = parsed.find(s => kg <= s.maxKg);
-                finalDeliveryCharge = slab ? slab.price : base + extra * Math.max(0, kg - 1);
-              } else {
-                finalDeliveryCharge = kg <= 1 ? base : base + Math.ceil(kg - 1) * extra;
-              }
-            }
-
-            // 4. Legacy delivery_areas fallback (unassigned areas)
-            if (finalDeliveryCharge === null && district) {
-              const [areaRows] = await conn.query(
-                `SELECT delivery_charge FROM delivery_areas
-                 WHERE LOWER(city) = LOWER(?) AND LOWER(name) = LOWER(?) AND is_active = 1 LIMIT 1`,
-                [district, areaNameForRate]
-              );
-              if (areaRows.length) {
-                finalDeliveryCharge = Number(areaRows[0].delivery_charge);
-              } else {
-                const [distRows] = await conn.query(
-                  `SELECT MIN(delivery_charge) AS min_charge FROM delivery_areas WHERE LOWER(city) = LOWER(?) AND is_active = 1`,
-                  [district]
-                );
-                if (distRows.length && distRows[0].min_charge !== null) {
-                  finalDeliveryCharge = Number(distRows[0].min_charge);
-                }
-              }
-            }
-          }
-        } catch { /* tables may not exist yet */ }
-      }
-      // If area is disabled, block the order
-      if (finalDeliveryCharge === -1) {
-        return res.status(400).json({ message: 'Delivery is not available for the selected area. Please choose a different delivery address.' });
-      }
-      if (finalDeliveryCharge == null) finalDeliveryCharge = deliveryCharge != null ? Number(deliveryCharge) : (shippingCost || 0);
-
-      const [result] = await conn.query(
-        `INSERT INTO orders
-         (order_number, customer_id, subtotal, shipping, delivery_charge, tax, discount, total,
-          payment_method, status, payment_status,
-          shipping_name, shipping_phone, shipping_street, shipping_city,
-          shipping_state, shipping_zip_code, shipping_country,
-          shipping_division, delivery_area, delivery_landmark, delivery_instructions)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          orderNumber, req.customer.id, subtotal || 0, shippingCost || 0, finalDeliveryCharge, 0, discount || 0, total || 0,
-          mappedPayment,
-          shippingAddress.name || '', shippingAddress.phone || '', shippingAddress.street || '',
-          shippingAddress.city || '', shippingAddress.state || '', shippingAddress.zipCode || '',
-          shippingAddress.country || '',
-          (shippingAddress.division || '').toString().trim(),
-          (shippingAddress.areaName || shippingAddress.area || '').toString().trim(),
-          (shippingAddress.landmark || '').toString().trim().slice(0, 255) || null,
-          (shippingAddress.deliveryInstructions || '').toString().trim().slice(0, 2000) || null,
-        ]
-      );
-
-      const orderId = result.insertId;
-      await conn.query('INSERT INTO order_status_history (order_id, status, note) VALUES (?, ?, ?)', [orderId, 'pending', 'Order placed']);
-
-      for (const item of items) {
-        // Resolve vendor_id from product table so multi-vendor orders are correctly attributed
-        const [[prod]] = await conn.query('SELECT regular_price, sale_price FROM products WHERE id = ? LIMIT 1', [item.productId]).catch(() => [[null]]);
-        const vendorId = null;
-        const vendorName = null;
-
-        // Determine effective price: check for active flash sale first
-        let effectivePrice = Number(item.price);
-        try {
-          const [[flashItem]] = await conn.query(
-            `SELECT fsp.discount_type, fsp.discount_value, fs.start_time, fs.end_time
-             FROM flash_sale_products fsp
-             JOIN flash_sales fs ON fsp.flash_sale_id = fs.id
-             WHERE fsp.product_id = ? AND fs.is_active = 1
-               AND fs.start_time <= NOW() AND fs.end_time >= NOW()
-             LIMIT 1`,
-            [item.productId]
-          );
-          if (flashItem) {
-            const basePrice = Number(prod?.sale_price || prod?.regular_price || item.price);
-            const flashPrice = flashItem.discount_type === 'percentage'
-              ? basePrice * (1 - Number(flashItem.discount_value) / 100)
-              : basePrice - Number(flashItem.discount_value);
-            effectivePrice = Math.min(effectivePrice, Math.max(0, flashPrice));
-          }
-        } catch { /* if flash tables don't exist, use sent price */ }
-
-        await conn.query(
-          'INSERT INTO order_items (order_id, product_id, product_name, product_image, quantity, price, total, vendor_id, vendor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [orderId, item.productId, item.productName || item.name || '', item.image || '', item.quantity, effectivePrice, effectivePrice * item.quantity, vendorId, vendorName]
-        );
-
-        // Credit vendor wallet (pending settlement)
-        if (vendorId) {
-          const itemTotal = item.total || item.price * item.quantity;
-          await conn.query(
-            'UPDATE vendor_wallets SET pending_settlement = pending_settlement + ? WHERE vendor_id = ?',
-            [itemTotal, vendorId]
-          ).catch(() => {});
-          await conn.query(
-            "INSERT INTO vendor_notifications (vendor_id, title, message, type) VALUES (?, ?, ?, 'order')",
-            [vendorId, 'New Order Received', `Order #${orderNumber} contains your product: ${item.productName || item.name}`]
-          ).catch(() => {});
-        }
-      }
-
-      // Increment coupon usage
-      if (couponCode) {
-        await conn.query('UPDATE coupons SET used_count = used_count + 1 WHERE code = ?', [couponCode.toUpperCase()]).catch(() => {});
-      }
-
-      // Update customer stats
-      await conn.query(
-        'UPDATE customers SET total_orders = total_orders + 1, total_spent = total_spent + ? WHERE id = ?',
-        [total || 0, req.customer.id]
-      );
-
-      // Auto-create shipment record so it appears in Admin > Shipments
+      orderNumber = `ORD-${String(cnt + 1 + attempt).padStart(5, '0')}`;
       try {
-        const [[{ scnt }]] = await conn.query('SELECT COUNT(*) AS scnt FROM shipments');
-        const shipmentNumber = `SHP-${String(scnt + 1).padStart(5, '0')}`;
-        const [shipResult] = await conn.query(
-          `INSERT INTO shipments
-           (shipment_number, order_id, source_type, source_id, source_label,
-            delivery_charge, total_weight_kg, status, notes, created_at, updated_at)
-           VALUES (?, ?, 'order', ?, ?, ?, ?, 'pending', ?, NOW(), NOW())`,
+        const [result] = await conn.query(
+          `INSERT INTO orders
+           (order_number, customer_id, subtotal, shipping, delivery_charge, tax, discount, coupon_code, total,
+            payment_method, status, payment_status,
+            shipping_name, shipping_phone, shipping_street, shipping_city,
+            shipping_state, shipping_zip_code, shipping_country,
+            shipping_division, delivery_area, delivery_landmark, delivery_instructions, shipping_address_id)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, '', 'Bangladesh', ?, ?, ?, ?, ?)`,
           [
-            shipmentNumber, orderId, orderId, orderNumber,
-            finalDeliveryCharge || 0, 0,
-            shippingAddress.areaName
-              ? `${shippingAddress.areaName}, ${shippingAddress.city || ''}`
-              : (shippingAddress.city || ''),
+            orderNumber, req.customer.id, quote.subtotal, quote.deliveryCharge, quote.deliveryCharge, quote.discount,
+            quote.coupon ? quote.coupon.code : null, quote.total, mappedPayment,
+            snap.name, snap.phone, snap.street, snap.district, areaText || snap.district,
+            snap.division, areaText, snap.landmark || null, (snap.instructions || '').slice(0, 2000) || null, quote.addressId,
           ]
         );
-        const shipmentId = shipResult.insertId;
-        for (const item of items) {
-          await conn.query(
-            `INSERT INTO shipment_items (shipment_id, product_id, product_name, quantity, weight_kg)
-             VALUES (?, ?, ?, ?, ?)`,
-            [shipmentId, item.productId, item.productName || item.name || '', item.quantity, 0.5]
-          ).catch(() => {});
-        }
-      } catch (shipErr) {
-        console.error('[order] shipment auto-create failed (non-fatal):', shipErr.message);
+        orderId = result.insertId;
+        break;
+      } catch (e) {
+        if (e.code !== 'ER_DUP_ENTRY' || attempt === 4) throw e;
       }
-
-      await conn.commit();
-
-      const [[savedOrder]] = await pool.query('SELECT * FROM orders WHERE id = ?', [orderId]);
-      const [savedItems] = await pool.query('SELECT * FROM order_items WHERE order_id = ?', [orderId]);
-
-      const response = fmtOrder(savedOrder, savedItems.map(it => ({
-        _id: it.id, productId: it.product_id, productName: it.product_name,
-        quantity: it.quantity, price: it.price, total: it.total,
-      })));
-
-      // Fire-and-forget confirmation email
-      if (sendMail && renderOrderConfirmationHtml) {
-        (async () => {
-          try {
-            const [[cust]] = await pool.query('SELECT name, email FROM customers WHERE id = ?', [req.customer.id]);
-            if (cust?.email) {
-              await sendMail({
-                to: cust.email,
-                subject: `Order Confirmation - ${orderNumber}`,
-                html: renderOrderConfirmationHtml({ customerName: cust.name, order: response }),
-              });
-            }
-          } catch (mailErr) {
-            console.error('[orders] confirmation email failed:', mailErr.message);
-          }
-        })();
-      }
-
-      res.status(201).json(response);
-    } catch (err) {
-      await conn.rollback();
-      throw err;
-    } finally {
-      conn.release();
     }
+    await conn.query('INSERT INTO order_status_history (order_id, status, note) VALUES (?, ?, ?)', [orderId, 'pending', 'Order placed']);
+
+    for (const it of quote.items) {
+      await conn.query(
+        'INSERT INTO order_items (order_id, product_id, product_name, product_image, quantity, price, total, vendor_id, vendor_name) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)',
+        [orderId, it.productId, it.name, it.image, it.quantity, it.unitPrice, it.total]
+      );
+    }
+
+    if (quote.coupon) {
+      await conn.query('UPDATE coupons SET used_count = used_count + 1 WHERE code = ?', [quote.coupon.code]);
+    }
+
+    await conn.query(
+      'UPDATE customers SET total_orders = total_orders + 1, total_spent = total_spent + ? WHERE id = ?',
+      [quote.total, req.customer.id]
+    );
+
+    // Auto-create shipment record so it appears in Admin > Shipments
+    try {
+      const [[{ scnt }]] = await conn.query('SELECT COUNT(*) AS scnt FROM shipments');
+      const shipmentNumber = `SHP-${String(scnt + 1).padStart(5, '0')}`;
+      const [shipResult] = await conn.query(
+        `INSERT INTO shipments
+         (shipment_number, order_id, source_type, source_id, source_label,
+          delivery_charge, total_weight_kg, status, notes, created_at, updated_at)
+         VALUES (?, ?, 'order', ?, ?, ?, ?, 'pending', ?, NOW(), NOW())`,
+        [
+          shipmentNumber, orderId, orderId, orderNumber,
+          quote.deliveryCharge, quote.weightKg,
+          areaText ? `${areaText}, ${snap.district}` : snap.district,
+        ]
+      );
+      const shipmentId = shipResult.insertId;
+      for (const it of quote.items) {
+        await conn.query(
+          `INSERT INTO shipment_items (shipment_id, product_id, product_name, quantity, weight_kg)
+           VALUES (?, ?, ?, ?, ?)`,
+          [shipmentId, it.productId, it.name, it.quantity, 0.5]
+        ).catch(() => {});
+      }
+    } catch (shipErr) {
+      console.error('[order] shipment auto-create failed (non-fatal):', shipErr.message);
+    }
+
+    await conn.commit();
+
+    const [[savedOrder]] = await pool.query('SELECT * FROM orders WHERE id = ?', [orderId]);
+    const [savedItems] = await pool.query('SELECT * FROM order_items WHERE order_id = ?', [orderId]);
+
+    const response = fmtOrder(savedOrder, savedItems.map(it => ({
+      _id: it.id, productId: it.product_id, productName: it.product_name,
+      quantity: it.quantity, price: it.price, total: it.total,
+    })));
+
+    // Fire-and-forget confirmation email
+    if (sendMail && renderOrderConfirmationHtml) {
+      (async () => {
+        try {
+          const [[cust]] = await pool.query('SELECT name, email FROM customers WHERE id = ?', [req.customer.id]);
+          if (cust?.email) {
+            await sendMail({
+              to: cust.email,
+              subject: `Order Confirmation - ${orderNumber}`,
+              html: renderOrderConfirmationHtml({ customerName: cust.name, order: response }),
+            });
+          }
+        } catch (mailErr) {
+          console.error('[orders] confirmation email failed:', mailErr.message);
+        }
+      })();
+    }
+
+    res.status(201).json(response);
   } catch (error) {
+    if (conn) { try { await conn.rollback(); } catch { /* ignore */ } }
     console.error('Order creation error:', error);
     res.status(400).json({ message: error.message });
+  } finally {
+    if (conn) conn.release();
   }
 });
 
@@ -673,88 +536,173 @@ router.put('/change-password', customerAuthMiddleware, async (req, res) => {
 
 // ─── ADDRESS BOOK ─────────────────────────────────────────────────────────────
 
-function fmtAddr(row) {
-  return {
-    _id: row.id, label: row.label, name: row.name, phone: row.phone,
-    street: row.street, city: row.city, state: row.state,
-    zipCode: row.zip_code, country: row.country,
-    type: row.type, isDefault: !!row.is_default,
-  };
-}
+// ─── ADDRESS BOOK ─────────────────────────────────────────────────────────────
+// Same endpoints/response shape as before (always returns the customer's full address list),
+// extended with division / district / area / landmark / instructions and validated server-side.
+// Every query is scoped by customer_id taken from the verified JWT — never from the request body.
+
+const fmtAddr = AB.fmtAddr;
 
 router.get('/addresses', customerAuthMiddleware, async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      'SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id ASC',
-      [req.customer.id]
-    );
-    res.json(rows.map(fmtAddr));
+    res.json(await AB.listAddresses(pool, req.customer.id));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
+// Legacy (free-text) payloads from older cached clients stay accepted; new-style payloads are validated strictly.
+const isNewStyle = (b) => b && (b.division != null || b.area != null || b.district != null);
+
+async function withCustomerLock(customerId, fn) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('SELECT id FROM customers WHERE id = ? FOR UPDATE', [customerId]);
+    const out = await fn(conn);
+    await conn.commit();
+    return out;
+  } catch (e) {
+    try { await conn.rollback(); } catch { /* ignore */ }
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
 router.post('/addresses', customerAuthMiddleware, async (req, res) => {
   try {
-    const { label, name, phone, street, city, state, zipCode, country, type, isDefault } = req.body;
-    if (isDefault) {
-      await pool.query('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?', [req.customer.id]);
+    const cid = req.customer.id;
+    const body = req.body || {};
+    let value = null;
+    if (isNewStyle(body)) {
+      const v = await AB.validateAddress(body);
+      if (!v.value) return res.status(422).json({ message: 'Please correct the highlighted fields.', errors: v.errors });
+      value = v.value;
     }
-    const [[{ cnt }]] = await pool.query('SELECT COUNT(*) AS cnt FROM customer_addresses WHERE customer_id = ?', [req.customer.id]);
-    const makeDefault = isDefault || cnt === 0 ? 1 : 0;
-    await pool.query(
-      'INSERT INTO customer_addresses (customer_id, label, name, phone, street, city, state, zip_code, country, type, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [req.customer.id, label || 'Home', name || '', phone || '', street || '', city || '', state || '', zipCode || '', country || '', type || 'both', makeDefault]
-    );
-    const [rows] = await pool.query('SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id ASC', [req.customer.id]);
-    res.json(rows.map(fmtAddr));
+    const createdId = await withCustomerLock(cid, async (conn) => {
+      const [[{ cnt }]] = await conn.query('SELECT COUNT(*) AS cnt FROM customer_addresses WHERE customer_id = ?', [cid]);
+      if (cnt >= AB.MAX_ADDRESSES) { const e = new Error(`You can save up to ${AB.MAX_ADDRESSES} addresses.`); e.status = 409; throw e; }
+      const makeDefault = (value ? value.isDefault : !!body.isDefault) || cnt === 0;
+      if (makeDefault) await conn.query('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?', [cid]);
+      let r;
+      if (value) {
+        [r] = await conn.query(
+          `INSERT INTO customer_addresses
+             (customer_id, label, name, phone, street, city, state, zip_code, country, type, is_default,
+              division, area, other_area, landmark, delivery_instructions)
+           VALUES (?, ?, ?, ?, ?, ?, ?, '', 'Bangladesh', 'both', ?, ?, ?, ?, ?, ?)`,
+          [cid, value.label, value.name, value.phone, value.street, value.district, value.division, makeDefault ? 1 : 0,
+            value.division, value.area, value.otherArea, value.landmark, value.deliveryInstructions]
+        );
+      } else {
+        const { label, name, phone, street, city, state, zipCode, country, type } = body;
+        [r] = await conn.query(
+          'INSERT INTO customer_addresses (customer_id, label, name, phone, street, city, state, zip_code, country, type, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [cid, label || 'Home', name || '', phone || '', street || '', city || '', state || '', zipCode || '', country || '', type || 'both', makeDefault ? 1 : 0]
+        );
+      }
+      return r.insertId;
+    });
+    res.set('X-Created-Id', String(createdId));
+    res.status(201).json(await AB.listAddresses(pool, cid));
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(error.status || 400).json({ message: error.message });
   }
 });
 
 router.put('/addresses/:addrId', customerAuthMiddleware, async (req, res) => {
   try {
-    const { label, name, phone, street, city, state, zipCode, country, type, isDefault } = req.body;
-    if (isDefault) {
-      await pool.query('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?', [req.customer.id]);
+    const cid = req.customer.id;
+    const addrId = parseInt(req.params.addrId, 10);
+    const body = req.body || {};
+    if (!Number.isInteger(addrId) || addrId <= 0) return res.status(404).json({ message: 'Address not found' });
+    let value = null;
+    if (isNewStyle(body)) {
+      const v = await AB.validateAddress(body);
+      if (!v.value) return res.status(422).json({ message: 'Please correct the highlighted fields.', errors: v.errors });
+      value = v.value;
     }
-    await pool.query(
-      'UPDATE customer_addresses SET label = ?, name = ?, phone = ?, street = ?, city = ?, state = ?, zip_code = ?, country = ?, type = ?, is_default = ? WHERE id = ? AND customer_id = ?',
-      [label || 'Home', name || '', phone || '', street || '', city || '', state || '', zipCode || '', country || '', type || 'both', isDefault ? 1 : 0, req.params.addrId, req.customer.id]
-    );
-    const [rows] = await pool.query('SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id ASC', [req.customer.id]);
-    res.json(rows.map(fmtAddr));
+    await withCustomerLock(cid, async (conn) => {
+      const [[cur]] = await conn.query('SELECT * FROM customer_addresses WHERE id = ? AND customer_id = ?', [addrId, cid]);
+      if (!cur) { const e = new Error('Address not found'); e.status = 404; throw e; }
+      const wantDefault = !!(value ? value.isDefault : body.isDefault);
+      const isDefault = wantDefault || !!cur.is_default;   // the current default can only be replaced by choosing another default
+      if (isDefault && !cur.is_default) await conn.query('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?', [cid]);
+      if (value) {
+        await conn.query(
+          `UPDATE customer_addresses SET label = ?, name = ?, phone = ?, street = ?, city = ?, state = ?, country = 'Bangladesh',
+             is_default = ?, division = ?, area = ?, other_area = ?, landmark = ?, delivery_instructions = ?
+           WHERE id = ? AND customer_id = ?`,
+          [value.label, value.name, value.phone, value.street, value.district, value.division, isDefault ? 1 : 0,
+            value.division, value.area, value.otherArea, value.landmark, value.deliveryInstructions, addrId, cid]
+        );
+      } else {
+        const { label, name, phone, street, city, state, zipCode, country, type } = body;
+        await conn.query(
+          'UPDATE customer_addresses SET label = ?, name = ?, phone = ?, street = ?, city = ?, state = ?, zip_code = ?, country = ?, type = ?, is_default = ? WHERE id = ? AND customer_id = ?',
+          [label || 'Home', name || '', phone || '', street || '', city || '', state || '', zipCode || '', country || '', type || 'both', isDefault ? 1 : 0, addrId, cid]
+        );
+      }
+    });
+    res.json(await AB.listAddresses(pool, cid));
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(error.status || 400).json({ message: error.message });
   }
 });
 
 router.delete('/addresses/:addrId', customerAuthMiddleware, async (req, res) => {
   try {
-    const [[addr]] = await pool.query('SELECT * FROM customer_addresses WHERE id = ? AND customer_id = ?', [req.params.addrId, req.customer.id]);
-    if (!addr) return res.status(404).json({ message: 'Address not found' });
-    await pool.query('DELETE FROM customer_addresses WHERE id = ?', [req.params.addrId]);
-    // Ensure at least one default remains
-    const [remaining] = await pool.query('SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY id ASC', [req.customer.id]);
-    if (remaining.length && addr.is_default) {
-      await pool.query('UPDATE customer_addresses SET is_default = 1 WHERE id = ?', [remaining[0].id]);
-    }
-    const [rows] = await pool.query('SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id ASC', [req.customer.id]);
-    res.json(rows.map(fmtAddr));
+    const cid = req.customer.id;
+    const addrId = parseInt(req.params.addrId, 10);
+    await withCustomerLock(cid, async (conn) => {
+      const [[addr]] = await conn.query('SELECT * FROM customer_addresses WHERE id = ? AND customer_id = ?', [addrId, cid]);
+      if (!addr) { const e = new Error('Address not found'); e.status = 404; throw e; }
+      await conn.query('DELETE FROM customer_addresses WHERE id = ? AND customer_id = ?', [addrId, cid]);
+      if (addr.is_default) {
+        const [remaining] = await conn.query('SELECT id FROM customer_addresses WHERE customer_id = ? ORDER BY id ASC LIMIT 1', [cid]);
+        if (remaining.length) await conn.query('UPDATE customer_addresses SET is_default = 1 WHERE id = ? AND customer_id = ?', [remaining[0].id, cid]);
+      }
+    });
+    res.json(await AB.listAddresses(pool, cid));
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(error.status || 400).json({ message: error.message });
   }
 });
 
 router.patch('/addresses/:addrId/set-default', customerAuthMiddleware, async (req, res) => {
   try {
-    await pool.query('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?', [req.customer.id]);
-    await pool.query('UPDATE customer_addresses SET is_default = 1 WHERE id = ? AND customer_id = ?', [req.params.addrId, req.customer.id]);
-    const [rows] = await pool.query('SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id ASC', [req.customer.id]);
-    res.json(rows.map(fmtAddr));
+    const cid = req.customer.id;
+    const addrId = parseInt(req.params.addrId, 10);
+    await withCustomerLock(cid, async (conn) => {
+      const [[addr]] = await conn.query('SELECT id FROM customer_addresses WHERE id = ? AND customer_id = ?', [addrId, cid]);
+      if (!addr) { const e = new Error('Address not found'); e.status = 404; throw e; }
+      await conn.query('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ? AND id <> ?', [cid, addrId]);
+      await conn.query('UPDATE customer_addresses SET is_default = 1 WHERE id = ? AND customer_id = ?', [addrId, cid]);
+    });
+    res.json(await AB.listAddresses(pool, cid));
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.status || 500).json({ message: error.message });
+  }
+});
+
+// ─── CHECKOUT QUOTE (authoritative prices + delivery charge) ───────────────────
+
+const publicQuote = (q) => ({
+  ok: q.ok, problems: q.problems, items: q.items, subtotal: q.subtotal, weightKg: q.weightKg,
+  delivery: q.delivery, deliveryCharge: q.deliveryCharge, bundleSavings: q.bundleSavings, bundles: q.bundles,
+  coupon: q.coupon, couponError: q.couponError, couponDiscount: q.couponDiscount, discount: q.discount,
+  total: q.total, address: q.address, addressId: q.addressId,
+});
+
+router.post('/checkout/quote', customerAuthMiddleware, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const q = await buildQuote(pool, req.customer.id, { items: b.items, addressId: b.addressId, couponCode: b.couponCode });
+    res.json(publicQuote(q));
+  } catch (error) {
+    console.error('checkout quote error:', error);
+    res.status(500).json({ message: 'Could not calculate your order total. Please try again.' });
   }
 });
 

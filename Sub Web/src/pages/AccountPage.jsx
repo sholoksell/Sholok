@@ -7,6 +7,9 @@ import { rewardService } from '@/services/rewardService';
 import { reviewService } from '@/services/reviewService';
 import { notificationService } from '@/services/notificationService';
 import { addressService } from '@/services/addressService';
+import { addressLine } from '@/lib/addressUtils';
+import AddressForm from '@/components/address/AddressForm';
+import AddressModal from '@/components/address/AddressModal';
 import api from '@/lib/axios';
 import { useLanguage } from '@/contexts/LanguageContext';
 import {
@@ -23,7 +26,7 @@ import { getImageUrl } from '@/lib/utils';
 const AccountPage = () => {
   const { customer, logout, updateProfile } = useAuth();
   const { t } = useLanguage();
-  const [activeTab, setActiveTab] = React.useState('dashboard');
+  const [activeTab, setActiveTab] = React.useState(() => { try { return new URLSearchParams(window.location.search).get('tab') || 'dashboard'; } catch { return 'dashboard'; } });
   const [orders, setOrders] = React.useState([]);
   const [loadingOrders, setLoadingOrders] = React.useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = React.useState(null);
@@ -54,6 +57,9 @@ const AccountPage = () => {
   const [addrModalOpen, setAddrModalOpen] = React.useState(false);
   const [addrForm, setAddrForm] = React.useState(defaultAddrForm);
   const [editingAddrId, setEditingAddrId] = React.useState(null);
+  const [editingAddr, setEditingAddr] = React.useState(null);
+  const [confirmDelAddr, setConfirmDelAddr] = React.useState(null);
+  const [deletingAddr, setDeletingAddr] = React.useState(false);
   const [savingAddr, setSavingAddr] = React.useState(false);
 
   // Address edit (legacy single)
@@ -186,35 +192,27 @@ const AccountPage = () => {
     }
   }, [activeTab]);
 
-  const handleAddressSave = async (e) => {
-    e.preventDefault();
-    setSavingAddr(true);
-    try {
-      let result;
-      if (editingAddrId) {
-        result = await addressService.update(editingAddrId, addrForm);
-      } else {
-        result = await addressService.create(addrForm);
-      }
-      setAddresses(result);
-      setAddrModalOpen(false);
-      setAddrForm(defaultAddrForm);
-      setEditingAddrId(null);
-      toast.success(editingAddrId ? t('addressUpdated') : t('addressAdded'));
-    } catch {
-      toast.error(t('failedToSaveAddress'));
-    } finally {
-      setSavingAddr(false);
-    }
+  // AddressForm validates, shows server field errors inline and keeps the typed values if saving fails (it catches what we throw).
+  const handleAddressSave = async (payload) => {
+    const result = editingAddrId ? await addressService.update(editingAddrId, payload) : await addressService.create(payload);
+    setAddresses(result);
+    setAddrModalOpen(false);
+    setEditingAddr(null);
+    setEditingAddrId(null);
+    toast.success(editingAddrId ? t('addressUpdated') : t('addressAdded'));
   };
 
   const handleDeleteAddress = async (id) => {
+    setDeletingAddr(true);
     try {
       const result = await addressService.delete(id);
       setAddresses(result);
+      setConfirmDelAddr(null);
       toast.success(t('addressDeleted'));
-    } catch {
-      toast.error(t('failedToDeleteAddress'));
+    } catch (e) {
+      toast.error(e?.response?.data?.message || t('failedToDeleteAddress'));
+    } finally {
+      setDeletingAddr(false);
     }
   };
 
@@ -507,11 +505,14 @@ const AccountPage = () => {
         );
       case 'addresses':
         return (
-          <Card>
+          <Card data-testid="address-book">
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>Address Book</CardTitle>
-                <Button size="sm" onClick={() => { setAddrForm(defaultAddrForm); setEditingAddrId(null); setAddrModalOpen(true); }}>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <CardTitle>Address Book</CardTitle>
+                  <p className="text-xs text-muted-foreground mt-1">Saved addresses are available at checkout. Changing an address never changes orders you already placed.</p>
+                </div>
+                <Button size="sm" data-testid="add-address" onClick={() => { setEditingAddr(null); setEditingAddrId(null); setAddrModalOpen(true); }}>
                   + Add Address
                 </Button>
               </div>
@@ -525,27 +526,25 @@ const AccountPage = () => {
                 <div className="text-center py-8">
                   <MapPin className="h-12 w-12 mx-auto text-muted-foreground/30 mb-2" />
                   <p className="text-muted-foreground">No saved addresses yet</p>
-                  <Button className="mt-4" onClick={() => { setAddrForm(defaultAddrForm); setEditingAddrId(null); setAddrModalOpen(true); }}>Add Address</Button>
+                  <Button className="mt-4" onClick={() => { setEditingAddr(null); setEditingAddrId(null); setAddrModalOpen(true); }}>Add Address</Button>
                 </div>
               ) : (
                 <div className="space-y-3">
                   {addresses.map((addr) => (
-                    <div key={addr._id} className={`border rounded-lg p-4 ${addr.isDefault ? 'border-primary bg-primary/5' : ''}`}>
+                    <div key={addr._id} data-testid="address-card" className={`border rounded-lg p-4 ${addr.isDefault ? 'border-primary bg-primary/5' : ''}`}>
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1">
+                        <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <span className="font-semibold text-sm">{addr.label}</span>
-                            {addr.isDefault && <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded-full">Default</span>}
-                            <span className={`text-xs px-2 py-0.5 rounded-full ${addr.type === 'billing' ? 'bg-blue-100 text-blue-700' : addr.type === 'shipping' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
-                              {addr.type === 'both' ? 'Billing & Shipping' : addr.type}
-                            </span>
+                            <span className="font-semibold text-sm">{addr.name || 'Saved address'}</span>
+                            <span className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full">{addr.label}</span>
+                            {addr.isDefault && <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded-full" data-testid="default-badge">Default</span>}
+                            {!addr.complete && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Needs update</span>}
                           </div>
-                          {(addr.name || addr.phone) && (
-                            <p className="text-sm">{addr.name}{addr.phone ? ` · ${addr.phone}` : ''}</p>
-                          )}
-                          <p className="text-sm text-muted-foreground">
-                            {[addr.street, addr.city, addr.state, addr.zipCode, addr.country].filter(Boolean).join(', ')}
-                          </p>
+                          {addr.phone && <p className="text-sm">{addr.phone}</p>}
+                          <p className="text-sm text-muted-foreground break-words">{addressLine(addr)}</p>
+                          {addr.landmark && <p className="text-xs text-muted-foreground">Landmark: {addr.landmark}</p>}
+                          {addr.deliveryInstructions && <p className="text-xs text-muted-foreground">Delivery note: {addr.deliveryInstructions}</p>}
+                          {!addr.complete && <p className="text-xs text-amber-700 mt-1">Add division, district and area to use this address at checkout.</p>}
                         </div>
                         <div className="flex flex-col gap-1 flex-shrink-0">
                           {!addr.isDefault && (
@@ -553,10 +552,10 @@ const AccountPage = () => {
                               Set Default
                             </Button>
                           )}
-                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setAddrForm(addr); setEditingAddrId(addr._id); setAddrModalOpen(true); }}>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setEditingAddr(addr); setEditingAddrId(addr._id); setAddrModalOpen(true); }}>
                             Edit
                           </Button>
-                          <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => handleDeleteAddress(addr._id)}>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive hover:text-destructive" onClick={() => setConfirmDelAddr(addr)}>
                             Delete
                           </Button>
                         </div>
@@ -566,79 +565,29 @@ const AccountPage = () => {
                 </div>
               )}
 
-              {/* Address Modal */}
               {addrModalOpen && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={(e) => { if (e.target === e.currentTarget) setAddrModalOpen(false); }}>
-                  <div className="bg-background border rounded-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="font-bold text-lg">{editingAddrId ? 'Edit Address' : 'Add Address'}</h3>
-                      <button onClick={() => setAddrModalOpen(false)} className="text-muted-foreground hover:text-foreground">✕</button>
-                    </div>
-                    <form onSubmit={handleAddressSave} className="space-y-3">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="text-xs text-muted-foreground">Label</label>
-                          <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.label || ''} onChange={e => setAddrForm({ ...addrForm, label: e.target.value })} placeholder="Home, Work..." />
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground">Type</label>
-                          <select className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.type || 'both'} onChange={e => setAddrForm({ ...addrForm, type: e.target.value })}>
-                            <option value="both">Billing & Shipping</option>
-                            <option value="billing">Billing</option>
-                            <option value="shipping">Shipping</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground">Contact Name</label>
-                          <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.name || ''} onChange={e => setAddrForm({ ...addrForm, name: e.target.value })} />
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground">Phone</label>
-                          <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.phone || ''} onChange={e => setAddrForm({ ...addrForm, phone: e.target.value })} />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground">Street</label>
-                        <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                          value={addrForm.street || ''} onChange={e => setAddrForm({ ...addrForm, street: e.target.value })} />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="text-xs text-muted-foreground">City *</label>
-                          <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.city || ''} onChange={e => setAddrForm({ ...addrForm, city: e.target.value })} required />
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground">State</label>
-                          <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.state || ''} onChange={e => setAddrForm({ ...addrForm, state: e.target.value })} />
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground">Zip Code</label>
-                          <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.zipCode || ''} onChange={e => setAddrForm({ ...addrForm, zipCode: e.target.value })} />
-                        </div>
-                        <div>
-                          <label className="text-xs text-muted-foreground">Country</label>
-                          <input className="w-full mt-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
-                            value={addrForm.country || 'Bangladesh'} onChange={e => setAddrForm({ ...addrForm, country: e.target.value })} />
-                        </div>
-                      </div>
-                      <label className="flex items-center gap-2 text-sm cursor-pointer">
-                        <input type="checkbox" checked={!!addrForm.isDefault} onChange={e => setAddrForm({ ...addrForm, isDefault: e.target.checked })} />
-                        Set as default address
-                      </label>
-                      <div className="flex gap-2 pt-2">
-                        <Button type="button" variant="outline" className="flex-1" onClick={() => setAddrModalOpen(false)}>Cancel</Button>
-                        <Button type="submit" className="flex-1" disabled={savingAddr}>{savingAddr ? 'Saving...' : editingAddrId ? 'Update' : 'Add'}</Button>
-                      </div>
-                    </form>
+                <AddressModal title={editingAddrId ? 'Edit address' : 'Add address'} onClose={() => setAddrModalOpen(false)} closeOnBackdrop={false}>
+                  <AddressForm
+                    initial={editingAddr || { name: customer?.name || '', phone: customer?.phone || '' }}
+                    submitLabel={editingAddrId ? 'Update address' : 'Save address'}
+                    onCancel={() => setAddrModalOpen(false)}
+                    onSubmit={handleAddressSave} />
+                </AddressModal>
+              )}
+
+              {confirmDelAddr && (
+                <AddressModal title="Delete this address?" onClose={() => setConfirmDelAddr(null)} width="max-w-md">
+                  <p className="text-sm text-muted-foreground">
+                    <b>{confirmDelAddr.label}</b> — {addressLine(confirmDelAddr)}
+                  </p>
+                  <p className="text-sm text-muted-foreground mt-2">It will no longer be available at checkout. Orders you already placed keep their delivery address.</p>
+                  <div className="flex justify-end gap-2 mt-5">
+                    <Button variant="outline" onClick={() => setConfirmDelAddr(null)} disabled={deletingAddr}>Cancel</Button>
+                    <Button variant="destructive" data-testid="confirm-delete-address" disabled={deletingAddr} onClick={() => handleDeleteAddress(confirmDelAddr._id)}>
+                      {deletingAddr ? 'Deleting…' : 'Delete address'}
+                    </Button>
                   </div>
-                </div>
+                </AddressModal>
               )}
             </CardContent>
           </Card>

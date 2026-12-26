@@ -267,11 +267,9 @@ router.delete('/:id', authMiddleware, async (req, res) => {
 
 /* ─────────────────────── POST /check-cart — public, check applicable offers ─────────────────────── */
 
-router.post('/check-cart', async (req, res) => {
-  try {
-    const { items } = req.body; // [{productId, quantity}]
+async function checkCart(items) {
     if (!items || !Array.isArray(items) || items.length === 0) {
-      return res.json({ applicable: [] });
+      return { applicable: [] };
     }
 
     const today = new Date().toISOString().slice(0, 10);
@@ -297,7 +295,7 @@ router.post('/check-cart', async (req, res) => {
       try {
         const placeholders = productIds.map(() => '?').join(',');
         const [prodRows] = await pool.query(
-          `SELECT id, price FROM products WHERE id IN (${placeholders})`,
+          `SELECT id, COALESCE(NULLIF(sale_price, 0), regular_price) AS price FROM products WHERE id IN (${placeholders})`,
           productIds
         );
         prodRows.forEach(p => { productPriceMap[String(p.id)] = parseFloat(p.price) || 0; });
@@ -363,7 +361,12 @@ router.post('/check-cart', async (req, res) => {
       }
     }
 
-    res.json({ applicable });
+    return { applicable };
+}
+
+router.post('/check-cart', async (req, res) => {
+  try {
+    res.json(await checkCart(req.body.items));
   } catch (err) {
     console.error('bundleOffers POST /check-cart:', err);
     res.status(500).json({ message: 'Server error' });
@@ -371,3 +374,4 @@ router.post('/check-cart', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.checkCart = checkCart;

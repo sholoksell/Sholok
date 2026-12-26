@@ -214,3 +214,4 @@ router.post('/calculate-charge', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.BD_STD = BD_STD;
