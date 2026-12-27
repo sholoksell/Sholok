@@ -105,7 +105,7 @@ const Shopping = () => {
 
         {/* Page title + back link */}
         <div className="flex items-center gap-3 mb-5">
-          <a href="/home" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <a href="/" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
             <ArrowLeft className="w-4 h-4" />
             {t("Home", "হোম")}
           </a>

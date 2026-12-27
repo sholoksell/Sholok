@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { Menu, X, User } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -43,11 +44,13 @@ const HomeHeader = () => {
 
           {/* Logo / Brand — centered */}
           <Link
-            to="/home"
+            to="/"
             className="flex items-center gap-2 mx-auto"
             aria-label="Sholok Home"
           >
-            <span className="hidden sm:block font-black text-base tracking-tight text-foreground" style={{ visibility: 'hidden' }}>SHOLOK</span>
+            <span className="hidden sm:block" style={{ visibility: 'hidden' }}>
+              <BrandLogo className="block h-7" />
+            </span>
           </Link>
 
           {/* Right nav */}

@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import SearchBar from "@/components/portal/SearchBar";
 import ServiceShortcuts from "@/components/portal/ServiceShortcuts";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -16,11 +17,8 @@ const HomeHero = ({ onQueryChange }: HomeHeroProps) => {
       <div className="max-w-2xl mx-auto px-4">
         {/* Logo */}
         <div className="text-center mb-3">
-          <h1
-            className="tracking-tight leading-none select-none text-[2rem] sm:text-[2.5rem]"
-            style={{ color: BRAND, fontWeight: 800 }}
-          >
-            SHOLOK
+          <h1 className="leading-none">
+            <BrandLogo className="h-12 sm:h-14 -my-2 dark:bg-white dark:rounded-lg" />
           </h1>
         </div>
         <SearchBar hero onQueryChange={onQueryChange} />

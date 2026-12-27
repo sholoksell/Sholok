@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/BrandLogo";
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -136,7 +137,7 @@ const ServiceShortcuts = () => {
             {/* Popup header */}
             <div className="flex items-center justify-between px-4 sm:px-5 py-4 border-b border-border flex-shrink-0">
               <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">S</span>
+                <BrandIcon className="w-7 h-7 rounded-lg" />
                 <span className="font-semibold text-foreground text-sm sm:text-base">
                   {t("all" as Parameters<typeof t>[0]) || "All"} Services
                 </span>

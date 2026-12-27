@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/BrandLogo";
 ﻿import { Link } from "react-router-dom";
 
 const LoginWidget = () => {
@@ -8,9 +9,7 @@ const LoginWidget = () => {
       </p>
 
       <Link to="/login" className="login-button mb-4">
-        <span className="w-6 h-6 rounded bg-primary-foreground flex items-center justify-center text-primary font-bold text-sm">
-          S
-        </span>
+        <BrandIcon className="w-6 h-6 rounded ring-1 ring-white/60" />
         <span className="text-primary-foreground font-semibold">Internet and Technology Conglomerate Company</span>
         <span className="text-primary-foreground/90">log in</span>
       </Link>

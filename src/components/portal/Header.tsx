@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useRef } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import {
   Bell, User, Menu, X, Search,
   Mail, Coffee, ShoppingCart as CartIcon, Newspaper, LineChart, MapPin,
@@ -46,7 +47,7 @@ const ALL_SERVICES = [
 
 // Quick nav links for second row
 const QUICK_LINKS = [
-  { label: "home",     labelBn: "হোম",           path: "/home",                     external: false },
+  { label: "home",     labelBn: "হোম",           path: "/",                         external: false },
   { label: "shopping", labelBn: "কেনাকাটা",       path: "https://shopping.sholok.com", external: true  },
   { label: "news",     labelBn: "নিউজ",           path: "/news",                     external: false },
   { label: "blog",     labelBn: "ব্লগ",            path: "/blog",                     external: false },
@@ -82,8 +83,7 @@ const MEGA_MENU_CATEGORIES = [
 ];
 
 const HEADER_BRAND = "#5D0096";   // brand purple header
-const LOGO_BG      = "#ffffff";   // white chip behind SHOLOK text
-const LOGO_COLOR   = "#5D0096";   // purple text inside white chip
+const LOGO_BG      = "#ffffff";   // white chip behind SHOLOK logo
 const NAV_PURPLE   = "#4a0078";
 
 const Header = () => {
@@ -241,12 +241,9 @@ const Header = () => {
           </button>
 
           {/* Logo */}
-          <Link to="/home" className="flex-shrink-0 select-none group">
-            <span
-              className="font-logo text-lg font-black tracking-tight leading-none px-2.5 py-1 rounded-md group-hover:opacity-90 transition-all"
-              style={{ backgroundColor: LOGO_BG, color: LOGO_COLOR }}
-            >
-              SHOLOK
+          <Link to="/" className="flex-shrink-0 select-none group">
+            <span className="block rounded-md group-hover:opacity-90 transition-all" style={{ backgroundColor: LOGO_BG }}>
+              <BrandLogo className="block h-7" />
             </span>
           </Link>
 
@@ -296,12 +293,9 @@ const Header = () => {
         <div className="hidden sm:flex w-full max-w-screen-xl mx-auto px-4 py-2 items-center gap-3">
 
           {/* Logo */}
-          <Link to="/home" className="flex-shrink-0 select-none group mr-1">
-            <span
-              className="font-logo text-xl font-black tracking-tight leading-none px-3 py-1 rounded-md group-hover:opacity-90 transition-all"
-              style={{ backgroundColor: LOGO_BG, color: LOGO_COLOR, visibility: 'hidden' }}
-            >
-              SHOLOK
+          <Link to="/" className="flex-shrink-0 select-none group mr-1">
+            <span className="block rounded-md group-hover:opacity-90 transition-all" style={{ backgroundColor: LOGO_BG }}>
+              <BrandLogo className="block h-8" />
             </span>
           </Link>
 
@@ -434,7 +428,7 @@ const Header = () => {
                           <a href="https://shopping.sholok.com/orders" className="block text-xs text-gray-700 hover:text-[#5D0096] hover:underline" onClick={() => setAccountOpen(false)}>
                             {isBn ? "অর্ডার" : "Orders"}
                           </a>
-                          <Link to="/home" className="block text-xs text-gray-700 hover:text-[#5D0096] hover:underline" onClick={() => setAccountOpen(false)}>
+                          <Link to="/" className="block text-xs text-gray-700 hover:text-[#5D0096] hover:underline" onClick={() => setAccountOpen(false)}>
                             {isBn ? "সুপারিশ" : "Recommendations"}
                           </Link>
                           <a href="https://shopping.sholok.com" className="block text-xs text-gray-700 hover:text-[#5D0096] hover:underline" onClick={() => setAccountOpen(false)}>

@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { useState, useEffect, useRef } from "react";
 import HomeHeader from "@/components/portal/HomeHeader";
 import HomeHero from "@/components/portal/HomeHero";
@@ -38,7 +39,7 @@ function SignInWidget({ isBn }: { isBn: boolean }) {
           style={{ backgroundColor: BRAND }}
         >
           <LockKeyhole className="w-3.5 h-3.5" />
-          <span className="font-extrabold tracking-tight">SHOLOK</span>
+          <span className="rounded bg-white"><BrandLogo className="block h-6" /></span>
           <span>{isBn ? "সাইন ইন" : "Sign in"}</span>
         </Link>
         <div className="mt-3 flex items-center justify-center gap-4">

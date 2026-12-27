@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import Header from "@/components/portal/Header";
@@ -321,9 +322,9 @@ const SearchResults = () => {
   const lang = language as "EN" | "BN";
   const bn   = lang === "BN";
 
-  // Redirect /search?mode=ai → /home?mode=ai
+  // Redirect /search?mode=ai → /?mode=ai
   if (mode === "ai") {
-    window.location.replace("/home?mode=ai");
+    window.location.replace("/?mode=ai");
     return null;
   }
 
@@ -504,10 +505,8 @@ const SearchResults = () => {
       <section className="w-full pt-7 pb-2">
         <div className="max-w-[52rem] mx-auto px-4">
           <div className="text-center mb-5">
-            <a href="/home" className="select-none group">
-              <span className="text-5xl sm:text-6xl font-black text-primary tracking-tight group-hover:opacity-90 transition-opacity">
-                Sholok
-              </span>
+            <a href="/" className="select-none group">
+              <BrandLogo className="h-[4.5rem] sm:h-[5.5rem] -my-3 group-hover:opacity-90 transition-opacity dark:bg-white dark:rounded-xl" />
             </a>
           </div>
           <SearchBar hero initialQuery={query} />

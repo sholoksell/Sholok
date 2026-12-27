@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { lazy, Suspense, useEffect } from "react";
 import { Provider } from "react-redux";
 import { store } from "@/store/store";
@@ -38,6 +38,12 @@ const NewsRedirect = () => {
   return null;
 };
 
+// Old homepage URL: keep the query and hash (e.g. /home?mode=ai)
+const HomeRedirect = () => {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: "/", search, hash }} replace />;
+};
+
 // Smart Store redirect - opens the independent Smart Store sub-app
 const SmartStoreRedirect = () => {
   useEffect(() => {
@@ -52,7 +58,7 @@ const TVRedirect = () => {
     // If the user pressed Back from within the VideoPlatform sub-app, go home instead of looping
     const ref = document.referrer;
     if (ref && ref.includes('/VideoPlatform')) {
-      window.location.replace('/home');
+      window.location.replace('/');
     } else {
       window.location.replace('/VideoPlatform/');
     }
@@ -141,8 +147,8 @@ const App = () => (
             <BrowserRouter>
               <Suspense fallback={<PageLoader />}>
                 <Routes>
-                <Route path="/" element={<Navigate to="/home" replace />} />
-                <Route path="/home" element={<Index />} />
+                <Route path="/" element={<Index />} />
+                <Route path="/home" element={<HomeRedirect />} />
                 <Route path="/search" element={<SearchResults />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />

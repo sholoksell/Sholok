@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -35,13 +36,8 @@ const OrdersSignIn = () => {
 
       {/* Logo */}
       <div className="flex justify-center pt-8 pb-4">
-        <Link to="/home">
-          <span
-            className="text-3xl font-black tracking-tight select-none"
-            style={{ color: "#1a0028", fontFamily: "'Segoe UI', system-ui, sans-serif" }}
-          >
-            SHOLOK
-          </span>
+        <Link to="/">
+          <BrandLogo className="h-11" />
         </Link>
       </div>
 

@@ -1,4 +1,5 @@
 
+import { BrandIcon } from "@/components/BrandLogo";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
@@ -32,9 +33,7 @@ const Register = () => {
             <div className="hidden md:flex flex-col justify-center items-center bg-primary/5 p-12 relative overflow-hidden">
                 <div className="absolute inset-0 bg-grid-black/[0.02] -z-10" />
                 <div className="max-w-md text-center space-y-6">
-                    <div className="w-20 h-20 bg-primary rounded-2xl mx-auto flex items-center justify-center text-primary-foreground font-bold text-4xl shadow-xl transform -rotate-3 hover:-rotate-6 transition-transform">
-                        S
-                    </div>
+                    <BrandIcon className="w-20 h-20 rounded-2xl mx-auto shadow-xl transform -rotate-3 hover:-rotate-6 transition-transform" />
                     <h1 className="text-3xl font-bold tracking-tight text-foreground">{t("joinOurCommunity")}</h1>
                     <p className="text-muted-foreground text-lg">
                         {t("createAccountDescription")}

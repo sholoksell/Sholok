@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/BrandLogo";
 import { Link } from "react-router-dom";
 import {
   Coffee, BookOpen, ShoppingBag, Newspaper, Store, MapPin,
@@ -73,16 +74,7 @@ const About = () => (
 
       <div className="relative max-w-4xl mx-auto px-5 pt-16 pb-20 sm:pt-24 sm:pb-28 text-center text-white">
         {/* S mark */}
-        <div
-          className="inline-flex items-center justify-center w-14 h-14 rounded-2xl mb-6 font-black text-2xl"
-          style={{
-            background: "rgba(255,255,255,0.15)",
-            backdropFilter: "blur(8px)",
-            border: "1.5px solid rgba(255,255,255,0.3)",
-          }}
-        >
-          S
-        </div>
+        <BrandIcon className="inline-block w-14 h-14 rounded-2xl mb-6 ring-1 ring-white/30" />
 
         <h1
           className="text-3xl sm:text-4xl lg:text-5xl font-black leading-tight mb-4"
@@ -104,7 +96,7 @@ const About = () => (
             Explore All Services <ArrowRight className="w-4 h-4" />
           </a>
           <Link
-            to="/home"
+            to="/"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-bold text-white hover:bg-white/10 transition-colors border border-white/30"
           >
             Visit SHOLOK Home
@@ -269,7 +261,7 @@ const About = () => (
             Start exploring everything SHOLOK has to offer.
           </p>
           <Link
-            to="/home"
+            to="/"
             className="inline-flex items-center gap-2 px-8 py-3 rounded-full text-sm font-bold text-purple-900 bg-white hover:bg-white/90 transition-colors shadow-lg"
           >
             Explore SHOLOK <ArrowRight className="w-4 h-4" />

@@ -1,3 +1,4 @@
+import { BrandIcon, BrandLogo } from "@/components/BrandLogo";
 import { Facebook, Twitter, Instagram, Youtube, Mail, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -13,10 +14,8 @@ const Footer = () => {
                     {/* Brand */}
                     <div className="space-y-4">
                         <Link to="/" className="flex items-center gap-2">
-                            <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center text-white">
-                                <span className="font-bold text-lg">S</span>
-                            </div>
-                            <span className="text-xl font-bold text-white">Sholok</span>
+                            <BrandIcon className="rounded-lg ring-1 ring-white/40" />
+                            <span className="rounded-md bg-white"><BrandLogo className="block h-8" /></span>
                         </Link>
                         <p className="text-sm text-white/80 leading-relaxed">
                             {t("footerTagline")}

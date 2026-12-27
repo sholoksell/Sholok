@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/BrandLogo";
 import { Mic, MicOff, Camera, Search, X, Tag, LayoutGrid, ChevronDown } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -250,7 +251,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryCha
             {/* S logo icon */}
             {!isListening && (
               <>
-                <div className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 font-black text-white text-sm select-none" style={{ backgroundColor: "#5D0096" }}>S</div>
+                <BrandIcon className="w-7 h-7 rounded-full" />
                 <div className="w-px h-5 bg-border flex-shrink-0" />
               </>
             )}
@@ -417,7 +418,7 @@ const SearchBar = ({ initialQuery = "", hero = false, amazon = false, onQueryCha
             : "border-primary bg-card focus-within:ring-2 focus-within:ring-primary/20"
         }`}>
           <Link to="/" tabIndex={-1} className="flex-shrink-0 ml-1">
-            <span className="w-8 h-8 rounded-md bg-primary flex items-center justify-center text-primary-foreground font-bold text-xl select-none">S</span>
+            <BrandIcon alt="SHOLOK" className="rounded-md" />
           </Link>
           <input
             ref={inputRef}

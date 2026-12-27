@@ -1,3 +1,4 @@
+import { BrandIcon, BrandLogo } from "@/components/BrandLogo";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
@@ -28,7 +29,7 @@ const Login = () => {
       const res = await authService.login({ email, password });
       dispatch(setCredentials({ token: res.token, user: res.user }));
       toast.success(isBn ? "সফলভাবে সাইন ইন হয়েছে" : "Signed in successfully");
-      navigate("/home", { replace: true });
+      navigate("/", { replace: true });
     } catch {
       setError(
         isBn
@@ -54,13 +55,10 @@ const Login = () => {
           style={{ backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)", backgroundSize: "32px 32px" }}
         />
         <div className="relative max-w-sm text-center space-y-6 text-white">
-          <div
-            className="w-20 h-20 rounded-2xl mx-auto flex items-center justify-center font-black text-4xl shadow-2xl"
-            style={{ background: "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)", border: "1.5px solid rgba(255,255,255,0.3)" }}
-          >
-            S
-          </div>
-          <h1 className="text-3xl font-black tracking-tight">SHOLOK</h1>
+          <BrandIcon className="w-20 h-20 rounded-2xl mx-auto shadow-2xl ring-1 ring-white/30" />
+          <h1 className="leading-none">
+            <span className="inline-block rounded-lg bg-white"><BrandLogo className="block h-11" /></span>
+          </h1>
           <p className="text-white/80 text-base leading-relaxed">
             {isBn
               ? "বাংলাদেশের সবচেয়ে বড় ডিজিটাল পোর্টাল। খবর, শপিং, ব্লগ এবং আরও অনেক কিছু।"
@@ -85,11 +83,8 @@ const Login = () => {
 
           {/* Mobile logo */}
           <div className="flex flex-col items-center gap-3 md:hidden">
-            <div className="w-14 h-14 rounded-xl flex items-center justify-center font-black text-2xl text-white shadow-lg"
-              style={{ backgroundColor: BRAND }}>
-              S
-            </div>
-            <span className="text-xl font-black tracking-tight" style={{ color: BRAND }}>SHOLOK</span>
+            <BrandIcon className="w-14 h-14 rounded-xl shadow-lg" />
+            <BrandLogo className="h-8 dark:bg-white dark:rounded-md" />
           </div>
 
           <div>
@@ -199,7 +194,7 @@ const Login = () => {
               </Link>
             </p>
             <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
-              <Link to="/home" className="hover:text-foreground hover:underline transition-colors">
+              <Link to="/" className="hover:text-foreground hover:underline transition-colors">
                 {isBn ? "হোমে ফিরুন" : "Back to home"}
               </Link>
             </div>

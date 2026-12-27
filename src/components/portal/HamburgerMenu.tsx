@@ -1,3 +1,4 @@
+import { BrandIcon, BrandLogo } from "@/components/BrandLogo";
 import {
   X,
   Mail,
@@ -109,10 +110,8 @@ const HamburgerMenu = ({ isOpen, onClose }: HamburgerMenuProps) => {
         {/* Drawer header */}
         <div className="flex items-center justify-between px-4 sm:px-5 py-4 border-b border-border flex-shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-lg select-none">
-              S
-            </span>
-            <span className="font-bold text-lg text-foreground tracking-tight">Sholok</span>
+            <BrandIcon className="rounded-lg" />
+            <BrandLogo className="h-7 dark:bg-white dark:rounded-md" />
           </div>
           <button
             onClick={onClose}

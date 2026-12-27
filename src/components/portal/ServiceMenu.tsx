@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -135,11 +136,8 @@ export function ServiceMenu({
       >
         {/* Header */}
         <SheetHeader className="px-5 pt-5 pb-4 border-b border-border shrink-0">
-          <SheetTitle
-            className="text-2xl font-extrabold tracking-tight leading-none"
-            style={{ color: BRAND }}
-          >
-            SHOLOK
+          <SheetTitle className="leading-none">
+            <BrandLogo className="h-9 -my-2 -ml-2 dark:bg-white dark:rounded-md" />
           </SheetTitle>
           <SheetDescription className="text-xs text-muted-foreground mt-1">
             {isBn ? "আপনার প্রতিদিনের সংযোগ।" : "Your everyday, connected."}
