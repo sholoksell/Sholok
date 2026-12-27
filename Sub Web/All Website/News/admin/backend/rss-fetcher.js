@@ -244,6 +244,34 @@ async function insertArticle(item, categoryId, sourceId, scrapeOg) {
   return true;
 }
 
+// ── National images: retry ───────────────────────────────────────────────────
+// The national feed carries no images, so they are read from each article page. A page can come back
+// without its photo at import time; keep retrying those rows instead of leaving them blank for good.
+async function fillMissingNationalImages({ days = 3, limit = 30, dryRun = false } = {}) {
+  const [rows] = await pool.query(
+    `SELECT a.id, a.source_url FROM news_articles a
+       JOIN news_categories c ON c.id = a.category_id
+      WHERE c.slug = 'national' AND (a.featured_image IS NULL OR a.featured_image = '')
+        AND a.source_url LIKE 'https://www.thedailystar.net/%'
+        AND a.created_at >= NOW() - INTERVAL ? DAY
+      ORDER BY a.publish_at DESC, a.id DESC LIMIT ?`,
+    [days, limit]
+  );
+  let filled = 0;
+  for (const row of rows) {
+    const image = await fetchOgImage(row.source_url);
+    if (!image) continue;
+    if (!dryRun) {
+      await pool.query(
+        "UPDATE news_articles SET featured_image=?, updated_at=updated_at WHERE id=? AND (featured_image IS NULL OR featured_image='')",
+        [decodeAmp(image), row.id]
+      );
+    }
+    filled++;
+  }
+  console.log(`  [national images] ${dryRun ? 'would fill' : 'filled'} ${filled}/${rows.length} missing`);
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 async function runFetch() {
   console.log(`[${new Date().toISOString()}] RSS fetch v3 started — ${FEEDS.length} feeds`);
@@ -275,8 +303,15 @@ async function runFetch() {
     }
   }
 
+  await fillMissingNationalImages().catch(err => console.error(`  [national images] ERROR: ${err.message}`));
+
   console.log(`[${new Date().toISOString()}] Done — ${totalNew} new articles total`);
   await pool.end();
 }
 
-runFetch().catch(err => { console.error(err); process.exit(1); });
+// `--national-images` fills every older national article too (add `--dry-run` to only count).
+const run = process.argv.includes('--national-images')
+  ? () => fillMissingNationalImages({ days: 36500, limit: 1000, dryRun: process.argv.includes('--dry-run') }).then(() => pool.end())
+  : runFetch;
+
+run().catch(err => { console.error(err); process.exit(1); });
