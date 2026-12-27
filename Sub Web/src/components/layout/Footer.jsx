@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Facebook, Instagram, Youtube, MapPin, Mail, Phone, Clock, ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -24,6 +24,7 @@ const FooterColumn = ({ title, children }) => {
 
 const Footer = () => {
   const { t } = useLanguage();
+  const { pathname } = useLocation();
 
   const cols = [
     {
@@ -133,7 +134,7 @@ const Footer = () => {
         <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-white/20 pt-6">
           <span className="text-sm font-bold uppercase tracking-wider">We Accept</span>
           <div className="flex flex-wrap gap-2">
-            {['Cash on Delivery', 'bKash', 'Nagad', 'Card / Online'].map((m) => (
+            {(pathname === '/checkout' ? ['Cash on Delivery'] : ['Cash on Delivery', 'bKash', 'Nagad', 'Card / Online']).map((m) => (
               <span key={m} className="rounded-md bg-white px-2.5 py-1 text-xs font-bold text-sale">{m}</span>
             ))}
           </div>

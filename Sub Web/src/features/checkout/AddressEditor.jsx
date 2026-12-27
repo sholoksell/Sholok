@@ -5,7 +5,7 @@ import { OTHER_AREA } from './model';
 import { useLocations } from '@/lib/useLocations';
 
 // Address form — markup, ids, labels and behaviour of the reference AddressEditor.
-// `compact` is the inline first-time form on the checkout page (no landmark / notes / label).
+// `compact` is the inline first-time form on the checkout page (no phone hint / address label).
 export default function AddressEditor({ value, onChange, errors, prefix, compact = false }) {
   const lists = useLocations(value.division, value.district);
   function update(key, next) {
@@ -53,7 +53,7 @@ export default function AddressEditor({ value, onChange, errors, prefix, compact
         {dropdown('area', 'Area / Thana / Upazila', value.district ? areaValues : [], value.district ? 'Select area / upazila' : 'Select district first', !value.district)}
         {value.area === OTHER_AREA && textField('otherArea', 'Locality', 'Enter your area or locality')}
         {textField('street', 'Full delivery address', 'House, road, block or apartment')}
-        {!compact && <>{textField('landmark', 'Landmark', 'e.g. Near City Hospital', true)}{textField('notes', 'Delivery instructions', 'Any note for the delivery rider?', true, true)}</>}
+        {textField('landmark', 'Landmark', 'e.g. Near City Hospital', true)}{textField('notes', 'Delivery instructions', 'Any note for the delivery rider?', true, true)}
       </div>
       {!compact && (
         <div className="address-bottom"><div>

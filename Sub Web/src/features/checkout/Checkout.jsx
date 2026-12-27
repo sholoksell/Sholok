@@ -14,7 +14,7 @@ import { getImageUrl } from '@/lib/utils';
 import { Button } from './Button';
 import AddressEditor from './AddressEditor';
 import {
-  OTHER_AREA, blankAddress, clampQuantity, money, paymentNames, progressLabels, paymentInstruction, validateAddress,
+  OTHER_AREA, blankAddress, clampQuantity, money, paymentNames, enabledPayments, paymentInstruction, validateAddress,
   normalizeAddress, fromApi, toApi, addressLines, estimateText,
   legacyDraft,
 } from './model';
@@ -111,7 +111,6 @@ export default function Checkout({ customer }) {
   const [info, setInfo] = useState(null);
   const [processing, setProcessing] = useState(false);
   const processingRef = useRef(false);
-  const [progressStep, setProgressStep] = useState(1);
   const [selectionOpen, setSelectionOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -237,7 +236,7 @@ export default function Checkout({ customer }) {
     setAddress(value);
     const cleared = key === 'division' ? ['division', 'district', 'area', 'otherArea'] : key === 'district' ? ['district', 'area', 'otherArea'] : [key];
     setErrors((current) => { const next = { ...current }; for (const field of cleared) next[field] = undefined; return next; });
-    setOrderError(''); setProgressStep(1);
+    setOrderError('');
   }
   function updateDraft(value, key) {
     setDraft(value);
@@ -266,7 +265,7 @@ export default function Checkout({ customer }) {
     const first = Object.keys(found)[0];
     if (first) { document.getElementById(`address-${first}`)?.focus(); return; }
     if (!editing && !draftSave) { // use for this order only
-      setSelectedAddressId(null); setOneTime(true); setAddress(normalizeAddress(draft)); setErrors({}); setOrderError(''); setProgressStep(1); setAddOpen(false); return;
+      setSelectedAddressId(null); setOneTime(true); setSaveAddress(false); setAddress(normalizeAddress(draft)); setErrors({}); setOrderError(''); setAddOpen(false); return;
     }
     setDraftBusy(true);
     try {
@@ -278,7 +277,7 @@ export default function Checkout({ customer }) {
       } else {
         const { list, createdId } = await addressService.createAndSelect(toApi(draft, { isDefault: addressBook.length === 0 }));
         applyList(list, createdId);
-        setErrors({}); setOrderError(''); setProgressStep(1); setAddOpen(false);
+        setErrors({}); setOrderError(''); setAddOpen(false);
       }
     } catch (err) {
       const data = err.response?.data;
@@ -292,8 +291,8 @@ export default function Checkout({ customer }) {
   async function deleteAddress(id) {
     try {
       const list = await addressService.delete(id);
-      applyList(list, selectedAddressId === id ? null : selectedAddressId);
-      setErrors({}); setDeleteId(null); setBookOpen(true);
+      const left = applyList(list, selectedAddressId === id ? null : selectedAddressId);
+      setErrors({}); setDeleteId(null); setBookOpen(left.length > 0);
     } catch { toast.error('Could not delete this address. Please try again.'); setDeleteId(null); setBookOpen(true); }
   }
   function chooseAddress(id = selectionCandidate) {
@@ -301,7 +300,7 @@ export default function Checkout({ customer }) {
     const chosen = addressBook.find((item) => item.id === id);
     if (!chosen) return;
     if (!chosen.complete) { setSelectionOpen(false); startEditAddress(chosen); return; }
-    setSelectedAddressId(chosen.id); setOneTime(false); setAddress(normalizeAddress(chosen)); setSelectionOpen(false); setErrors({}); setOrderError(''); setProgressStep(1);
+    setSelectedAddressId(chosen.id); setOneTime(false); setAddress(normalizeAddress(chosen)); setSelectionOpen(false); setErrors({}); setOrderError('');
   }
 
   async function submit(event) {
@@ -316,18 +315,10 @@ export default function Checkout({ customer }) {
     if (!selected.length) { setOrderError('Select at least one product to continue.'); document.getElementById('order-items')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (selected.some((p) => p.quantity < 1 || p.quantity > 20 || !Number.isInteger(p.quantity)) || !(payment in paymentNames)) { setOrderError('Please check your quantities and payment method.'); return; }
     if (!quote?.ok) { setOrderError(blockingProblems[0]?.message || 'Please wait — calculating your total…'); return; }
-    processingRef.current = true; setProgressStep(3); setProcessing(true);
+    processingRef.current = true; setProcessing(true);
     try {
-      let addressId = selectedAddressId; let shippingAddress;
-      if (!addressId) {
-        if (saveAddress && !hasAddressBook) { // first-time customer: the inline address goes into the Address Book
-          const { list, createdId } = await addressService.createAndSelect(toApi(address, { isDefault: true }));
-          addressId = createdId ? String(createdId) : null;
-          const mapped = list.map(fromApi); setAddressBook(mapped);
-          if (addressId) { setSelectedAddressId(addressId); setOneTime(false); }
-        }
-        if (!addressId) shippingAddress = toApi(address);
-      }
+      const addressId = selectedAddressId;
+      const shippingAddress = addressId ? undefined : toApi(address);
       const orderData = {
         items: selected.map((p) => ({ productId: p.productId, quantity: p.quantity })), // the server prices everything from the database
         addressId: addressId || undefined, shippingAddress,
@@ -341,21 +332,23 @@ export default function Checkout({ customer }) {
         orderData.grocery_delivery_slot_id = selectedSlotId ? Number(selectedSlotId) : null;
       }
       const res = await orderService.create(orderData);
+      // a returning customer's one-time address that they ticked "save" for (the order is already placed, so never fail it)
+      if (!addressId && hasAddressBook && saveAddress) await addressService.create(toApi(address)).catch(() => toast.error('Order placed, but we could not save the address to your Address Book.'));
       const snap = res.shippingAddress || {};
       setConfirmed({
-        id: res.orderNumber, date: res.createdAt || new Date().toISOString(), shipmentNumber: res.shipmentNumber || null,
+        id: res.orderNumber, date: res.createdAt || new Date().toISOString(),
         address: { fullName: snap.name || address.fullName, phone: snap.phone || address.phone, street: snap.street || address.street, division: snap.division || address.division, district: snap.city || address.district, area: snap.area || address.area, otherArea: '' },
         products: selected.map((p) => ({ ...p })), payment,
         subtotal: Number(res.subtotal), shipping: Number(res.deliveryCharge ?? res.shipping), discount: Number(res.discount || 0), total: Number(res.total),
         estimate: estimateText(delivery?.estimatedDays),
       });
       selected.forEach((p) => removeProduct(p));
-      setAppliedCoupon(''); setCouponInput(''); setCouponMessage(''); setProgressStep(4);
+      setAppliedCoupon(''); setCouponInput(''); setCouponMessage('');
       loadAddresses();
     } catch (error) {
       const d = error.response?.data;
       if (d?.quote) setQuote(d.quote);
-      setProgressStep(1);
+     
       setOrderError(d?.code === 'QUOTE_CHANGED' ? 'Prices or the delivery charge changed. Please review the updated total and confirm again.' : (d?.message || error.message || 'We could not place your order. Please try again.'));
     } finally { processingRef.current = false; setProcessing(false); }
   }
@@ -382,15 +375,8 @@ export default function Checkout({ customer }) {
       <main className="page-shell">
         <div className="page-heading">
           <div><h1>Checkout</h1><p className="subtitle">Review your order and enter your delivery details.</p></div>
-          <Button type="button" variant="control" className="account-address-link" onClick={() => setBookOpen(true)}><BookUser size={18} />My Address Book</Button>
+          {hasAddressBook && <Button type="button" variant="control" className="account-address-link" onClick={() => setBookOpen(true)}><BookUser size={18} />My Address Book</Button>}
         </div>
-        <nav className="checkout-progress" aria-label="Checkout progress">
-          <ol>{progressLabels.map((label, index) => (
-            <li key={label} className={`progress-step ${index < progressStep ? 'is-complete' : index === progressStep ? 'is-current' : 'is-upcoming'}`} aria-current={index === progressStep ? 'step' : undefined}>
-              <span className="progress-marker" aria-hidden="true">{index < progressStep ? <Check size={14} /> : index + 1}</span><span>{label}</span>
-            </li>
-          ))}</ol>
-        </nav>
         <form noValidate onSubmit={submit}>
           <div className="checkout-layout">
             <div className="main-column">
@@ -411,6 +397,9 @@ export default function Checkout({ customer }) {
                       {hasSelection && currentCard
                         ? <AddressCard testId="selected-address" address={{ ...currentCard, isDefault: !!defaultAddress && selectedAddressId === defaultAddress.id }} />
                         : <p className="notice" role="alert">Select a delivery address to continue. Older addresses need a division, district, area and street first.{' '}<Button type="button" variant="control" className="text-action" data-testid="complete-address" onClick={() => startEditAddress(addressBook.find((a) => a.isDefault) || addressBook[0])}>Complete address</Button></p>}
+                      {hasSelection && (
+                        <div className="address-bottom"><label className="save-address"><input type="checkbox" checked={selectedAddressId ? true : saveAddress} disabled={!!selectedAddressId} onChange={(e) => setSaveAddress(e.target.checked)} />Save this address to your Address Book</label></div>
+                      )}
                       <div className="address-card-controls">
                         {addressBook.length > 0 && <Button type="button" variant="control" className="text-action" data-testid="change-address" onClick={() => { setSelectionCandidate(selectedAddressId ?? defaultAddress?.id ?? addressBook[0]?.id ?? null); setSelectionOpen(true); }}>Change address</Button>}
                         <Button type="button" variant="control" className="text-action" data-testid="add-new-address" onClick={startAddAddress}><PlusCircle size={16} />Add new address</Button>
@@ -421,11 +410,6 @@ export default function Checkout({ customer }) {
                   {addrStatus === 'ready' && !hasAddressBook && (
                     <>
                       <AddressEditor value={address} onChange={updateCheckoutAddress} errors={errors} prefix="checkout" compact />
-                      <div className="address-bottom"><label className="save-address"><input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />Save this address to your Address Book</label></div>
-                      <div className="address-card-controls">
-                        <Button type="button" variant="control" className="text-action" data-testid="add-new-address" onClick={startAddAddress}><PlusCircle size={16} />Add new address</Button>
-                        <Button type="button" variant="control" className="text-action" onClick={() => setBookOpen(true)}><BookUser size={16} />Manage address book</Button>
-                      </div>
                     </>
                   )}
                 </Section>
@@ -495,9 +479,9 @@ export default function Checkout({ customer }) {
 
               <Section icon={<CreditCard />} title="Payment Method" subtitle="Select how you would like to pay.">
                 <div className="payment-options">
-                  {Object.entries(paymentNames).map(([id, name]) => (
+                  {enabledPayments.map((id) => [id, paymentNames[id]]).map(([id, name]) => (
                     <label key={id} className={`payment-option payment-${id} ${payment === id ? 'selected' : ''}`}>
-                      <input type="radio" name="payment" value={id} checked={payment === id} onChange={() => { setPayment(id); setProgressStep(2); }} />
+                      <input type="radio" name="payment" value={id} checked={payment === id} onChange={() => { setPayment(id); }} />
                       <span className={`payment-emoji ${id}`}>{id === 'cod' ? <Banknote /> : id === 'online' ? <CreditCard /> : id === 'bkash' ? 'b' : 'N'}</span>
                       <span className="payment-copy"><strong>{name}</strong><small>{id === 'cod' ? 'Pay when your order arrives' : id === 'online' ? 'Debit or credit card' : 'Mobile financial service'}</small></span>
                       <span className="radio-mark" />
@@ -586,7 +570,7 @@ export default function Checkout({ customer }) {
           <div className="modal-actions"><Button type="button" variant="control" onClick={() => { setDeleteId(null); setBookOpen(true); }}>Cancel</Button><Button type="button" variant="checkout" className="delete-confirm-button" data-testid="confirm-delete-address" onClick={() => deleteId && deleteAddress(deleteId)}><Trash2 />Delete address</Button></div>
         </div>
       </Modal>
-      <Modal container={portalEl} open={!!confirmed} onClose={() => { setConfirmed(null); setProgressStep(0); }} title="Order Confirmed!">
+      <Modal container={portalEl} open={!!confirmed} onClose={() => { setConfirmed(null); }} title="Order Confirmed!">
         {confirmed && <>
           <div className="success-check"><PackageCheck /></div>
           <h2>Thank you for your order.</h2>
@@ -596,6 +580,7 @@ export default function Checkout({ customer }) {
             <h3>Customer & delivery</h3>
             <p><strong>{confirmed.address.fullName} · {confirmed.address.phone}</strong><br />{addressLines(confirmed.address)}</p>
             <div><span>Payment method</span><strong>{paymentNames[confirmed.payment]}</strong></div>
+            <div><span>Estimated delivery</span><strong>{confirmed.estimate.replace('Estimated delivery: ', '')}</strong></div>
             <h3>Order items</h3>
             {confirmed.products.map((product) => <div className="confirmation-product" key={product.id}><span>{product.name}<small>Qty {product.quantity} · {money(product.price)} each</small></span><strong>{money(product.price * product.quantity)}</strong></div>)}
             <h3>Order summary</h3>
@@ -603,13 +588,8 @@ export default function Checkout({ customer }) {
             <div><span>Delivery charge</span><strong>{money(confirmed.shipping)}</strong></div>
             <div><span>Discount</span><strong>− {money(confirmed.discount)}</strong></div>
             <div className="confirmation-total"><span>Total amount</span><strong>{money(confirmed.total)}</strong></div>
-            <h3>Shipment details</h3>
-            {confirmed.shipmentNumber && <div><span>Shipment number</span><strong>{confirmed.shipmentNumber}</strong></div>}
-            <div><span>Shipment items</span><strong>{confirmed.products.length} items</strong></div>
-            <div><span>Delivery status</span><strong>Processing</strong></div>
-            <div><span>Estimated delivery</span><strong>{confirmed.estimate.replace('Estimated delivery: ', '')}</strong></div>
           </div>
-          <Button variant="checkout" onClick={() => { setConfirmed(null); setProgressStep(0); }}>Continue Shopping <ArrowRight /></Button>
+          <Button variant="checkout" onClick={() => { setConfirmed(null); }}>Continue Shopping <ArrowRight /></Button>
         </>}
       </Modal>
       <Modal container={portalEl} open={!!info} onClose={() => setInfo(null)} title={info === 'terms' ? 'Terms of Service' : info === 'privacy' ? 'Privacy Policy' : 'Order support'}>

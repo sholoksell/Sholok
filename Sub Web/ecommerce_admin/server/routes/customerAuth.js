@@ -377,6 +377,27 @@ router.post('/orders', customerAuthMiddleware, async (req, res) => {
 
     await conn.commit();
 
+    // First successful order of a customer with an empty Address Book: keep the delivery address for next time.
+    if (!quote.addressId && snap.division && snap.area) {
+      try {
+        await withCustomerLock(req.customer.id, async (c) => {
+          const [[{ cnt }]] = await c.query('SELECT COUNT(*) AS cnt FROM customer_addresses WHERE customer_id = ?', [req.customer.id]);
+          if (cnt) return;
+          const [r] = await c.query(
+            `INSERT INTO customer_addresses
+               (customer_id, label, name, phone, street, city, state, zip_code, country, type, is_default,
+                division, area, other_area, landmark, delivery_instructions)
+             VALUES (?, ?, ?, ?, ?, ?, ?, '', 'Bangladesh', 'both', 1, ?, ?, ?, ?, ?)`,
+            [req.customer.id, snap.label || 'Home', snap.name, snap.phone, snap.street, snap.district, snap.division,
+              snap.division, snap.area, snap.otherArea || '', snap.landmark || '', snap.instructions || '']
+          );
+          await c.query('UPDATE orders SET shipping_address_id = ? WHERE id = ?', [r.insertId, orderId]);
+        });
+      } catch (addrErr) {
+        console.error('[order] first address save failed (non-fatal):', addrErr.message);
+      }
+    }
+
     const [[savedOrder]] = await pool.query('SELECT * FROM orders WHERE id = ?', [orderId]);
     const [savedItems] = await pool.query('SELECT * FROM order_items WHERE order_id = ?', [orderId]);
 

@@ -5,7 +5,8 @@ export const OTHER_AREA = 'Other Area';
 export const paymentNames = { cod: 'Cash on Delivery', bkash: 'bKash', nagad: 'Nagad', online: 'Card / Online Payment' };
 export const money = (value) => `৳ ${Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 })}`;
 export const clampQuantity = (quantity) => Math.min(20, Math.max(1, Math.trunc(quantity) || 1));
-export const progressLabels = ['Cart', 'Delivery', 'Payment', 'Review', 'Complete'];
+// Payment methods offered at checkout. bKash, Nagad and online payment stay wired up; add their ids here to show them again.
+export const enabledPayments = ['cod'];
 
 export const blankAddress = { fullName: '', phone: '', division: '', district: '', area: '', otherArea: '', street: '', landmark: '', notes: '', label: 'Home' };
 
