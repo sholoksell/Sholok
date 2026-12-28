@@ -599,8 +599,8 @@ export default function Checkout({ customer }) {
             <h3>Order items</h3>
             {confirmed.products.map((product) => <div className="confirmation-product" key={product.id}><span>{product.name}<small>Qty {product.quantity} · {money(product.price)} each</small></span><strong>{money(product.price * product.quantity)}</strong></div>)}
             <h3>Order summary</h3>
-            {confirmed.itemDiscount > 0 && <div><span>Product discounts (included below)</span><strong>− {money(confirmed.itemDiscount)}</strong></div>}
-            {confirmed.appliedDiscounts.map((d, i) => <div key={`${d.id}-${i}`}><span>{discountLabel(d)}</span><strong>− {money(d.amount)}</strong></div>)}
+            {confirmed.itemDiscount > 0 && !confirmed.appliedDiscounts.length && <div><span>Product discounts</span><strong>− {money(confirmed.itemDiscount)}</strong></div>}
+            {confirmed.appliedDiscounts.map((d, i) => <div key={`${d.id}-${i}`}><span>{discountLabel(d)} <small>(included in item prices)</small></span><strong>− {money(d.amount)}</strong></div>)}
             <div><span>Subtotal</span><strong>{money(confirmed.subtotal)}</strong></div>
             <div><span>Delivery charge</span><strong>{money(confirmed.shipping)}</strong></div>
             <div><span>Discount</span><strong>− {money(confirmed.discount)}</strong></div>
