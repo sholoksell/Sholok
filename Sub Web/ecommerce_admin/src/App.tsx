@@ -23,6 +23,15 @@ import Marketing from "@/pages/Marketing";
 import Reviews from "@/pages/Reviews";
 import Settings from "@/pages/Settings";
 import HomePageProduct from "@/pages/HomePageProduct";
+import FlashSales from "@/pages/FlashSales";
+import TrendingNow from "@/pages/TrendingNow";
+import Discover from "@/pages/Discover";
+import Offers from "@/pages/Offers";
+import Bundles from "@/pages/Bundles";
+import SummerFest from "@/pages/SummerFest";
+import Deals from "@/pages/Deals";
+import BuySave from "@/pages/BuySave";
+import OurBrands from "@/pages/OurBrands";
 import Vendors from "@/pages/Vendors";
 import Warehouses from "@/pages/Warehouses";
 import Couriers from "@/pages/Couriers";
@@ -102,6 +111,15 @@ const App = () => (
                   <Route path="/vendor-reviews" element={<VendorReviews />} />
                   <Route path="/campaigns" element={<Campaigns />} />
                   <Route path="/megamenu-features" element={<MegaMenuFeatures />} />
+                  <Route path="/flash-sales" element={<FlashSales />} />
+                  <Route path="/trending-now" element={<TrendingNow />} />
+                  <Route path="/discover" element={<Discover />} />
+                  <Route path="/offers" element={<Offers />} />
+                  <Route path="/bundles" element={<Bundles />} />
+                  <Route path="/summer-fest" element={<SummerFest />} />
+                  <Route path="/deals" element={<Deals />} />
+                  <Route path="/buy-save" element={<BuySave />} />
+                  <Route path="/our-brands" element={<OurBrands />} />
                   <Route path="/vendor-dashboard" element={<VendorDashboardAdmin />} />
                 </Route>
 

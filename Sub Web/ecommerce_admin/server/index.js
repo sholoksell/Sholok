@@ -126,6 +126,8 @@ app.use('/api/questions', questionsRouter);
 app.use('/api/bundle-offers', bundleOffersRouter);
 app.use('/api/campaigns', campaignsRouter);
 app.use('/api/megamenu-features', megamenuFeaturesRouter);
+app.use('/api/flash-sales', require('./routes/flashSales'));
+app.use('/api/trending-now', require('./routes/trendingNow'));
 app.use('/api/invoice', invoiceRouter);
 app.use('/api/checkout-settings', checkoutSettingsRouter);
 

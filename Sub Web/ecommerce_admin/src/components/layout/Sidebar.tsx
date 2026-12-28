@@ -29,8 +29,21 @@ import {
   TrendingUp,
   Video,
   Globe,
+  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
+
+const megaMenuSections = [
+  { label: '⚡ Flash Sales',     path: '/flash-sales' },
+  { label: '🔥 Trending Now',    path: '/trending-now' },
+  { label: '🧭 Discover',        path: '/discover' },
+  { label: '🏷️ Offers',          path: '/offers' },
+  { label: '📦 Bundles',         path: '/bundles' },
+  { label: '☀️ Summer Fest',     path: '/summer-fest' },
+  { label: '💰 Great Deals',     path: '/deals' },
+  { label: '🛒 Buy & Save More', path: '/buy-save' },
+  { label: '🏆 Our Brands',      path: '/our-brands' },
+];
 
 export default function Sidebar() {
   const { admin, logout } = useAuth();
@@ -40,6 +53,9 @@ export default function Sidebar() {
   const location = useLocation();
   const isShippingActive = location.pathname === '/shipping';
   const [shippingOpen, setShippingOpen] = useState(isShippingActive);
+
+  const isSectionActive = megaMenuSections.some(s => location.pathname === s.path);
+  const [sectionsOpen, setSectionsOpen] = useState(isSectionActive);
 
   const menuItems = [
     { icon: LayoutDashboard, labelKey: 'dashboard',       path: '/dashboard' },
@@ -63,6 +79,7 @@ export default function Sidebar() {
     { icon: Megaphone,       labelKey: 'marketing',        path: '/marketing' },
     { icon: TrendingUp,      labelKey: 'campaigns',        path: '/campaigns' },
     { icon: Megaphone,       labelKey: 'megaMenuFeatures', path: '/megamenu-features' },
+    { icon: Megaphone,       labelKey: 'megaMenuSections', path: '/megamenu-sections', isGroup: true },
     { icon: Star,            labelKey: 'reviews',          path: '/reviews' },
     { icon: TrendingUp,      labelKey: 'searchAnalytics',  path: '/search-analytics' },
     { icon: Video,           labelKey: 'liveSessions',     path: '/live-sessions' },
@@ -129,6 +146,49 @@ export default function Sidebar() {
                       >
                         {sub.label}
                       </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+          if (item.path === '/megamenu-sections') {
+            return (
+              <div key="/megamenu-sections">
+                <button
+                  onClick={() => setSectionsOpen(o => !o)}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 w-full",
+                    isSectionActive
+                      ? "bg-sidebar-accent text-sidebar-primary"
+                      : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                  )}
+                >
+                  <Zap className="w-5 h-5 flex-shrink-0" />
+                  {!collapsed && (
+                    <>
+                      <span className="font-medium flex-1 text-left">Megamenu Sections</span>
+                      <ChevronDown className={cn("w-4 h-4 transition-transform duration-200", sectionsOpen && "rotate-180")} />
+                    </>
+                  )}
+                </button>
+                {!collapsed && sectionsOpen && (
+                  <div className="ml-4 mt-1 space-y-0.5 border-l-2 border-sidebar-border pl-3">
+                    {megaMenuSections.map(sub => (
+                      <NavLink
+                        key={sub.path}
+                        to={sub.path}
+                        className={({ isActive }) =>
+                          cn(
+                            "flex items-center w-full px-3 py-2 rounded-lg text-xs transition-colors",
+                            isActive
+                              ? "text-sidebar-primary bg-sidebar-accent font-medium"
+                              : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                          )
+                        }
+                      >
+                        {sub.label}
+                      </NavLink>
                     ))}
                   </div>
                 )}
