@@ -46,7 +46,7 @@ router.post('/remove', customerAuth, async (req, res) => {
 router.get('/check/:productId', customerAuth, async (req, res) => {
   try {
     const [[row]] = await pool.query(
-      'SELECT id FROM customer_wishlist WHERE customer_id = ? AND product_id = ?',
+      'SELECT 1 FROM customer_wishlist WHERE customer_id = ? AND product_id = ?',
       [req.customer.id, req.params.productId]
     );
     res.json({ isInWishlist: !!row });
