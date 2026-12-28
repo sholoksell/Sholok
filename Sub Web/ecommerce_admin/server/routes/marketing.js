@@ -1,4 +1,6 @@
 const express = require('express');
+const adminOnly = require('../middleware/adminOnly');
+const { activeDeals, sellingPrice } = require('../lib/flashDeals');
 const router = express.Router();
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
@@ -294,7 +296,7 @@ router.get('/flash-sales/:id', authMiddleware, async (req, res) => {
 });
 
 // POST /flash-sales
-router.post('/flash-sales', authMiddleware, async (req, res) => {
+router.post('/flash-sales', adminOnly, async (req, res) => {
   try {
     const {
       title, description = '', discountType = 'percentage', discountValue,
@@ -314,7 +316,7 @@ router.post('/flash-sales', authMiddleware, async (req, res) => {
 });
 
 // PUT /flash-sales/:id
-router.put('/flash-sales/:id', authMiddleware, async (req, res) => {
+router.put('/flash-sales/:id', adminOnly, async (req, res) => {
   try {
     const { title, description, discountType, discountValue, startDate, endDate, minPurchaseAmount, badge, isActive } = req.body;
     const fields = {};
@@ -342,7 +344,7 @@ router.put('/flash-sales/:id', authMiddleware, async (req, res) => {
 });
 
 // DELETE /flash-sales/:id
-router.delete('/flash-sales/:id', authMiddleware, async (req, res) => {
+router.delete('/flash-sales/:id', adminOnly, async (req, res) => {
   try {
     const [[row]] = await pool.query('SELECT id FROM flash_sales WHERE id = ? LIMIT 1', [req.params.id]);
     if (!row) return res.status(404).json({ message: 'Flash sale not found' });
@@ -472,7 +474,7 @@ router.get('/flash-sales/:id/products', authMiddleware, async (req, res) => {
 });
 
 // POST /flash-sales/:id/products  — replaces the entire product list
-router.post('/flash-sales/:id/products', authMiddleware, async (req, res) => {
+router.post('/flash-sales/:id/products', adminOnly, async (req, res) => {
   try {
     const { productIds = [] } = req.body;
     const flashId = req.params.id;
@@ -611,34 +613,17 @@ router.post('/flash-sales/:id/products', async (req, res) => {
 // GET /api/marketing/flash-sale-products/active - products with flash sale pricing applied
 router.get('/flash-sale-products/active', async (req, res) => {
   try {
-    const [sales] = await pool.query(
-      `SELECT fs.*, p.id as product_id, p.name, p.slug, p.thumbnail, p.regular_price, p.sale_price
-       FROM flash_sales fs
-       JOIN flash_sale_products fsp ON fsp.flash_sale_id = fs.id
-       JOIN products p ON p.id = fsp.product_id
-       WHERE fs.is_active = 1 AND fs.start_date <= NOW() AND fs.end_date > NOW()
-         AND p.status = 'active'
-       ORDER BY fs.end_date ASC LIMIT 50`
-    );
-
-    const products = sales.map(row => {
-      const basePrice = Number(row.sale_price || row.regular_price);
-      const discountedPrice = row.discount_type === 'percentage'
-        ? basePrice * (1 - Number(row.discount_value) / 100)
-        : basePrice - Number(row.discount_value);
-
-      return {
-        product_id: row.product_id, name: row.name, slug: row.slug, thumbnail: row.thumbnail,
-        regular_price: Number(row.regular_price), sale_price: Number(row.sale_price || row.regular_price),
-        flash_price: Math.max(0, discountedPrice),
-        flash_sale_id: row.id, flash_sale_title: row.title, flash_end: row.end_date,
-        discount_type: row.discount_type, discount_value: Number(row.discount_value)
-      };
-    });
-
+    const products = (await activeDeals()).map(d => ({
+      product_id: d.product_id, name: d.name, nameBn: d.name_bn || null, slug: d.slug, thumbnail: d.thumbnail,
+      regular_price: Number(d.regular_price), sale_price: sellingPrice(d), flash_price: d.price,
+      stock: Number(d.stock), flash_sale_quantity: Number(d.flash_sale_quantity) || 0,
+      flash_sale_id: d.flash_sale_id, flash_sale_title: d.title, flash_end: d.end_date,
+    }));
+    res.set('Cache-Control', 'no-store');
     res.json({ products });
   } catch (e) {
-    res.status(500).json({ message: e.message });
+    console.error('GET /marketing/flash-sale-products/active:', e);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 

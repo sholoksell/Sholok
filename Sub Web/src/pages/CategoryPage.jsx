@@ -9,6 +9,7 @@ import CategoryIcon from '@/components/CategoryIcon';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCategories } from '@/contexts/CategoryContext';
 import CategoryTree from '@/components/CategoryTree';
+import api from '@/lib/axios';
 
 // Traverse the nested category tree and return the path (array) from root to targetSlug
 function findCategoryPath(nodes, targetSlug, path = []) {
@@ -26,6 +27,8 @@ function findCategoryPath(nodes, targetSlug, path = []) {
 
 const CategoryPage = () => {
   const { slug } = useParams();
+  // "trending" is not a catalogue category: it shows exactly what the admin published, in their order.
+  const isTrending = slug === 'trending';
   const { language } = useLanguage();
   const { categories } = useCategories();
   const getCatName = (cat) => cat ? (language === 'bn' && cat.nameBn ? cat.nameBn : cat.name) : '';
@@ -40,12 +43,20 @@ const CategoryPage = () => {
   });
 
   useEffect(() => {
+    setFilters((f) => ({ ...f, sort: isTrending ? 'featured' : 'newest' }));
     loadCategoryData();
   }, [slug]);
 
   const loadCategoryData = async () => {
     try {
       setLoading(true);
+      if (isTrending) {
+        setCategory({ name: 'Trending Now', nameBn: 'ট্রেন্ডিং' });
+        setSubcategories([]);
+        const { data } = await api.get('/trending-now/published');
+        setProducts(data.items || []);
+        return;
+      }
       const categoryData = await categoryService.getBySlug(slug);
       const category = categoryData.category || categoryData;
 
@@ -84,6 +95,8 @@ const CategoryPage = () => {
     if (max !== null) list = list.filter(p => (p.salePrice ?? p.regularPrice ?? p.price ?? 0) <= max);
 
     switch (filters.sort) {
+      case 'featured':
+        break;
       case 'price-low':
         list.sort((a, b) => (a.salePrice ?? a.regularPrice ?? a.price ?? 0) - (b.salePrice ?? b.regularPrice ?? b.price ?? 0));
         break;
@@ -264,6 +277,11 @@ const CategoryPage = () => {
                   onChange={(e) => setFilters(f => ({ ...f, sort: e.target.value }))}
                   className="px-3 py-1.5 border border-border rounded-md bg-background text-sm"
                 >
+                  {isTrending && (
+                    <option value="featured">
+                      {language === 'bn' ? 'বাছাই করা ক্রম' : 'Featured'}
+                    </option>
+                  )}
                   <option value="newest">
                     {language === 'bn' ? 'নতুন আগে' : 'Newest First'}
                   </option>

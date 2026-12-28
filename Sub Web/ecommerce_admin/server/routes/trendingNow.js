@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
+const { applyDeals } = require('../lib/flashDeals');
+const { fmtProduct } = require('./products');
 const pool = require('../db');
-const authMiddleware = require('../middleware/auth');
+const authMiddleware = require('../middleware/adminOnly');
 
 // ── Category ancestor resolution ──────────────────────────────
 let _catCache = null;
@@ -83,20 +85,19 @@ router.get('/published', async (req, res) => {
     const [[config]] = await pool.query('SELECT max_display FROM trending_now_config WHERE id=1');
     const limit = config?.max_display ?? 18;
     const [rows] = await pool.query(
-      `SELECT p.id, p.name, p.sku, p.regular_price, p.sale_price, p.stock,
-              p.thumbnail, p.status, p.category_id, c.name AS cat_name, b.name AS brand_name,
-              tns.display_order
+      `SELECT p.*, c.name AS category_name, c.slug AS category_slug, tns.display_order
        FROM trending_now_selections tns
        JOIN products p ON p.id = tns.product_id AND p.deleted_at IS NULL
          AND p.status IN ('active','published') AND p.stock > 0
        LEFT JOIN categories c ON c.id = p.category_id
-       LEFT JOIN brands b ON b.id = p.brand_id
        WHERE tns.is_published = 1
-       ORDER BY tns.display_order ASC LIMIT ?`,
+       ORDER BY tns.display_order ASC, tns.id ASC LIMIT ?`,
       [limit]
     );
-    const catMap = await getCatMap();
-    const items = rows.map(r => ({ ...fmtProd(r, getAncestors(r.category_id, catMap)), displayOrder: r.display_order }));
+    const items = [];
+    for (const r of rows) items.push({ ...(await fmtProduct(r, true)), displayOrder: r.display_order });
+    await applyDeals(items);
+    res.set('Cache-Control', 'no-store');
     res.json({ items });
   } catch (err) {
     console.error('GET /trending-now/published:', err);

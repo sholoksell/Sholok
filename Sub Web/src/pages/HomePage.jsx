@@ -16,6 +16,7 @@ import PromotionalBannerGrid from '@/components/PromotionalBannerGrid';
 import FlashSaleSection from '@/components/FlashSaleSection';
 import CampaignBanner from '@/components/CampaignBanner';
 import TrendingSection from '@/components/TrendingSection';
+import api from '@/lib/axios';
 
 const HomePage = () => {
   const { t, getLocalizedField, language } = useLanguage();
@@ -31,6 +32,13 @@ const HomePage = () => {
   const [recommendedProducts, setRecommendedProducts] = useState([]);
   const [trendingProducts, setTrendingProducts] = useState([]);
   const [gadgetProducts, setGadgetProducts] = useState([]);
+  // "Trending Items" shows only what the admin published under Trending Now
+  const [selectedTrending, setSelectedTrending] = useState([]);
+  useEffect(() => {
+    api.get('/trending-now/published')
+      .then((res) => setSelectedTrending(res.data?.items || []))
+      .catch(() => {});
+  }, []);
 
   // Admin-managed home sections, keyed by `key` for fast lookup
   const [homeSections, setHomeSections] = useState({});
@@ -365,7 +373,7 @@ const HomePage = () => {
       )}
 
       {/* Trending Items */}
-      <TrendingSection products={sectionProducts('trending-products', trendingProducts)} />
+      <TrendingSection products={selectedTrending} />
 
       {/* Campaign Banner */}
       <div className="bg-white px-4 lg:px-6 py-4">

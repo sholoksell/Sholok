@@ -4,6 +4,7 @@
  * is trusted: products, prices, stock, weight, coupon, bundle offers and delivery come from the DB.
  */
 const pool = require('../db');
+const { activeDeals, sellingPrice } = require('./flashDeals');
 const { computeDeliveryCharge } = require('./deliveryCharge');
 const { normalizePhone, OTHER_AREA, isCompleteRow, validateAddress, validateLocation } = require('./addressBook');
 
@@ -14,22 +15,11 @@ const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 function problem(code, message, extra = {}) { return { code, message, ...extra }; }
 
 async function effectivePrice(db, p) {
-  const regular = Number(p.regular_price) || 0;
-  const sale = Number(p.sale_price) || 0;
-  let price = sale > 0 && (regular === 0 || sale < regular) ? sale : regular;
+  let price = sellingPrice(p);
   try {
-    const [[f]] = await db.query(
-      `SELECT fsp.discount_type, fsp.discount_value
-       FROM flash_sale_products fsp JOIN flash_sales fs ON fsp.flash_sale_id = fs.id
-       WHERE fsp.product_id = ? AND fs.is_active = 1 AND fs.start_time <= NOW() AND fs.end_time >= NOW() LIMIT 1`,
-      [p.id]
-    );
-    if (f) {
-      const base = sale > 0 ? sale : regular;
-      const flash = f.discount_type === 'percentage' ? base * (1 - Number(f.discount_value) / 100) : base - Number(f.discount_value);
-      price = Math.min(price, Math.max(0, flash));
-    }
-  } catch { /* flash sale tables optional */ }
+    const [deal] = await activeDeals({ db, productIds: [p.id] });
+    if (deal) price = Math.min(price, deal.price);
+  } catch (err) { console.error('checkout flash price:', err.message); }
   return round2(price);
 }
 

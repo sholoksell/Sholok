@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
+const { applyDeals } = require('../lib/flashDeals');
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
 
@@ -167,6 +168,7 @@ router.get('/public', async (req, res) => {
     for (const p of products) {
       formatted.push(await fmtProduct(p, true));
     }
+    await applyDeals(formatted);
 
     res.json({
       products: formatted,
@@ -188,6 +190,7 @@ router.get('/public/slug/:slug', async (req, res) => {
     if (!row) return res.status(404).json({ message: 'Product not found' });
 
     const product = await fmtProduct(row, true);
+    await applyDeals([product]);
 
     // Related / upsell / crosssell
     const [relRows] = await pool.query(
@@ -227,7 +230,7 @@ async function publicList(res, extraWhere = '', extraParams = [], sort = 'p.crea
     );
     const products = [];
     for (const r of rows) products.push(await fmtProduct(r, true));
-    return products;
+    return await applyDeals(products);
   } catch (error) {
     res.status(500).json({ message: error.message });
     return null;
@@ -468,4 +471,5 @@ router.patch('/:id/stock', authMiddleware, async (req, res) => {
   }
 });
 
+router.fmtProduct = fmtProduct;
 module.exports = router;

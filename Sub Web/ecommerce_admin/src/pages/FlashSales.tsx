@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import api from '@/lib/axios';
+import { bdInputs, bdIso, formatBd } from '@/lib/bdTime';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'https://shopping.admin.sholok.com/admin-api';
 
@@ -230,10 +231,8 @@ export default function FlashSales() {
     setEditingId(sale.id);
     try {
       const { data } = await api.get(`/flash-sales/${sale.id}`);
-      const sd = data.startDate ? new Date(data.startDate) : null;
-      const ed = data.endDate ? new Date(data.endDate) : null;
-      const toDate = (d: Date | null) => d ? d.toISOString().slice(0, 10) : '';
-      const toTime = (d: Date | null) => d ? d.toTimeString().slice(0, 5) : '';
+      const sd = data.startDate ? bdInputs(data.startDate) : { date: '', time: '' };
+      const ed = data.endDate ? bdInputs(data.endDate) : { date: '', time: '' };
 
       const existingProducts = data.products ?? [];
       const pIds = existingProducts.map((p: { id: number }) => p.id);
@@ -263,10 +262,10 @@ export default function FlashSales() {
 
       setForm({
         title: data.title,
-        startDate: toDate(sd),
-        endDate: toDate(ed),
-        startTime: toTime(sd),
-        endTime: toTime(ed),
+        startDate: sd.date,
+        endDate: ed.date,
+        startTime: sd.time,
+        endTime: ed.time,
         productIds: pIds,
         productConfigs: pConfigs,
       });
@@ -327,8 +326,8 @@ export default function FlashSales() {
 
   const save = async () => {
     if (!form.startDate || !form.startTime || !form.endDate || !form.endTime) return;
-    const startDate = `${form.startDate}T${form.startTime}:00`;
-    const endDate = `${form.endDate}T${form.endTime}:00`;
+    const startDate = bdIso(form.startDate, form.startTime);
+    const endDate = bdIso(form.endDate, form.endTime);
     const payload = {
       title: form.title.trim(),
       description: '',
@@ -337,7 +336,8 @@ export default function FlashSales() {
       startDate, endDate,
       minPurchaseAmount: 0,
       badge: '',
-      isActive: true,
+      // editing must not switch a deactivated sale back on
+      ...(editingId ? {} : { isActive: true }),
       products: form.productConfigs.map(c => ({
         productId: c.productId,
         flashSalePrice: Number(c.flashSalePrice),
@@ -707,8 +707,8 @@ export default function FlashSales() {
   // ── Configure Step (full page) ─────────────────────────────────
   const renderConfigure = () => {
     const totalQty = form.productConfigs.reduce((s, c) => s + (Number(c.flashSaleQuantity) || 0), 0);
-    const startLabel = form.startDate && form.startTime ? `${form.startDate} at ${form.startTime}` : '—';
-    const endLabel = form.endDate && form.endTime ? `${form.endDate} at ${form.endTime}` : '—';
+    const startLabel = form.startDate && form.startTime ? formatBd(bdIso(form.startDate, form.startTime)) : '—';
+    const endLabel = form.endDate && form.endTime ? formatBd(bdIso(form.endDate, form.endTime)) : '—';
 
     return (
       <div className="min-h-screen bg-gray-50/80">
@@ -730,7 +730,7 @@ export default function FlashSales() {
             <div className="flex-1 min-w-0">
               {/* Campaign Schedule */}
               <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-5">
-                <h2 className="text-base font-semibold mb-4 text-gray-900">Campaign Schedule</h2>
+                <h2 className="text-base font-semibold mb-4 text-gray-900">Campaign Schedule <span className="text-xs font-normal text-gray-500">(Bangladesh time, UTC+06:00)</span></h2>
                 <div className="grid grid-cols-5 gap-4">
                   <div>
                     <Label className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 block">Campaign Name</Label>
@@ -949,8 +949,8 @@ export default function FlashSales() {
 
   // ── Review Step (full page) ───────────────────────────────────
   const renderReview = () => {
-    const startLabel = form.startDate && form.startTime ? `${form.startDate} · ${form.startTime}` : '—';
-    const endLabel = form.endDate && form.endTime ? `${form.endDate} · ${form.endTime}` : '—';
+    const startLabel = form.startDate && form.startTime ? formatBd(bdIso(form.startDate, form.startTime)) : '—';
+    const endLabel = form.endDate && form.endTime ? formatBd(bdIso(form.endDate, form.endTime)) : '—';
     const totalQty = form.productConfigs.reduce((s, c) => s + (Number(c.flashSaleQuantity) || 0), 0);
 
     return (
@@ -1125,8 +1125,8 @@ export default function FlashSales() {
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{sale.productCount}</td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    <div className="text-xs">{new Date(sale.startDate).toLocaleDateString('en-BD')}</div>
-                    <div className="text-xs">→ {new Date(sale.endDate).toLocaleDateString('en-BD')}</div>
+                    <div className="text-xs">{formatBd(sale.startDate)}</div>
+                    <div className="text-xs">→ {formatBd(sale.endDate)}</div>
                   </td>
                   <td className="px-4 py-3">{saleBadge(sale)}</td>
                   <td className="px-4 py-3">

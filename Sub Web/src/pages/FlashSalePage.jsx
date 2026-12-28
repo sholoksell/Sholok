@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Zap, Clock } from 'lucide-react';
 import api from '@/lib/axios';
+import { formatBd } from '@/lib/bdTime';
 import { useFeatureBanner } from '@/hooks/useFeatureBanner';
 
 function CountdownTimer({ endDate }) {
@@ -40,25 +41,22 @@ function CountdownTimer({ endDate }) {
 
 export default function FlashSalePage() {
   const featureBanner = useFeatureBanner('flash_sales');
-  const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
-  const [activeSale, setActiveSale] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Re-read every 30s and on return to the tab, so admin changes and end times take effect.
   useEffect(() => {
-    Promise.all([
-      api.get('/marketing/flash-sales/active'),
-      api.get('/marketing/flash-sale-products/active'),
-    ])
-      .then(([salesRes, productsRes]) => {
-        const s = salesRes.data || [];
-        setSales(Array.isArray(s) ? s : []);
-        setProducts(productsRes.data?.products || []);
-        if (Array.isArray(s) && s.length > 0) setActiveSale(s[0]);
-      })
+    const load = () => api.get('/marketing/flash-sale-products/active')
+      .then((res) => setProducts(res.data?.products || []))
       .catch(() => {})
       .finally(() => setLoading(false));
+    load();
+    const id = setInterval(load, 30000);
+    window.addEventListener('focus', load);
+    return () => { clearInterval(id); window.removeEventListener('focus', load); };
   }, []);
+
+  const endsAt = products[0]?.flash_end; // the API lists the soonest-ending sale first
 
   return (
     <div className="min-h-screen">
@@ -77,10 +75,11 @@ export default function FlashSalePage() {
         <p className="text-red-100 text-sm mb-4">
           Limited time deals — grab them before they&apos;re gone!
         </p>
-        {activeSale && (
-          <div className="flex items-center gap-3">
+        {endsAt && (
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm text-red-100">Ends in:</span>
-            <CountdownTimer endDate={activeSale.end_date} />
+            <CountdownTimer endDate={endsAt} />
+            <span className="text-xs text-red-100">{formatBd(endsAt)} (Bangladesh time)</span>
           </div>
         )}
       </div>
@@ -121,9 +120,11 @@ export default function FlashSalePage() {
                         e.target.src = '/placeholder.png';
                       }}
                     />
-                    <div className="absolute top-2 left-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-lg">
-                      -{discount}%
-                    </div>
+                    {discount > 0 && (
+                      <div className="absolute top-2 left-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-lg">
+                        -{discount}%
+                      </div>
+                    )}
                     {product.flash_end && (
                       <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-2">
                         <CountdownTimer endDate={product.flash_end} />
@@ -142,6 +143,10 @@ export default function FlashSalePage() {
                         ৳{product.regular_price.toLocaleString()}
                       </span>
                     </div>
+                    <p className={`text-xs mt-1 ${product.stock > 0 ? 'text-gray-500' : 'text-red-600 font-medium'}`}>
+                      {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
+                    </p>
+                    <p className="text-[11px] text-gray-500">Ends {formatBd(product.flash_end)}</p>
                     {product.flash_sale_title && (
                       <p className="text-xs text-orange-600 font-medium mt-1">
                         {product.flash_sale_title}

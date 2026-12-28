@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import api from '@/lib/axios';
+import { formatBd } from '@/lib/bdTime';
 
 interface Category { id: number; name: string; parent_id: number | null; level: number; }
 interface Brand { id: number; name: string; }
@@ -279,7 +280,7 @@ export default function TrendingNow() {
           { icon: CheckCircle2, label: 'Published', value: publishedCnt, note: publishedCnt > 0 ? 'Live on homepage' : 'Not published', good: publishedCnt > 0 },
           { icon: Boxes, label: 'Available Slots', value: maxDisplay - selection.length, note: 'Room for more' },
           { icon: FolderTree, label: 'Categories', value: coveredCats + ' / ' + totalMains, note: 'Diverse collection' },
-          { icon: CalendarDays, label: 'Last Published', value: lastPub ? new Date(lastPub.publishedAt!).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '—', note: lastPub ? new Date(lastPub.publishedAt!).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'Never published' },
+          { icon: CalendarDays, label: 'Last Published', value: lastPub ? formatBd(lastPub.publishedAt).split(', ')[0].slice(0, 6) : '—', note: lastPub ? formatBd(lastPub.publishedAt).split(', ')[1] : 'Never published' },
         ].map((c, i) => (
           <div key={i} className="bg-card border rounded-lg p-4 space-y-1">
             <div className="flex items-center gap-2 text-muted-foreground text-xs font-medium uppercase tracking-wide"><c.icon className="h-4 w-4" />{c.label}</div>
@@ -536,7 +537,7 @@ export default function TrendingNow() {
                     {h.product_count > 0 && <Badge variant="secondary">{h.product_count} products</Badge>}
                     {h.published_count > 0 && <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">{h.published_count} published</span>}
                   </div>
-                  <div className="text-xs text-muted-foreground mt-0.5">{new Date(h.created_at).toLocaleString('en-GB')}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{formatBd(h.created_at)}</div>
                 </div>
               </div>
             ))}

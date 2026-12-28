@@ -85,6 +85,7 @@ function App() {
                       <Route path="vendor/apply" element={<VendorApplyPage />} />
                       <Route path="vendor/login" element={<VendorLoginPage />} />
                       <Route path="flash-sales" element={<FlashSalePage />} />
+                      <Route path="flash-sale" element={<FlashSalePage />} />
                       <Route path="discover" element={<DiscoveryFeedPage />} />
                       <Route path="deals" element={<PersonalizedDealsPage />} />
                       <Route path="live" element={<LiveShopPage />} />

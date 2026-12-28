@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
+const { parseBdDateTime } = require('../lib/flashDeals');
 const pool = require('../db');
-const authMiddleware = require('../middleware/auth');
+const authMiddleware = require('../middleware/adminOnly');
 
 function computeStatus(row) {
   if (!row.is_active) return 'inactive';
@@ -296,11 +297,15 @@ router.post('/', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: 'discountValue must be >= 0' });
     if (!startDate || !endDate)
       return res.status(400).json({ message: 'startDate and endDate are required' });
-    if (new Date(startDate) >= new Date(endDate))
+    const start = parseBdDateTime(startDate);
+    const end = parseBdDateTime(endDate);
+    if (!start || !end)
+      return res.status(400).json({ message: 'Invalid startDate or endDate' });
+    if (start >= end)
       return res.status(400).json({ message: 'endDate must be after startDate' });
 
     // Validate all product IDs exist
-    const allProductIds = resolvedProducts.map(p => p.productId);
+    const allProductIds = [...new Set(resolvedProducts.map(p => Number(p.productId)))];
     if (allProductIds.length > 0) {
       const [exist] = await conn.query(
         `SELECT id FROM products WHERE id IN (${allProductIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
@@ -316,7 +321,7 @@ router.post('/', authMiddleware, async (req, res) => {
       `INSERT INTO flash_sales (title, description, discount_type, discount_value, start_date, end_date, min_purchase_amount, badge, is_active)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [title.trim(), description, discountType, Number(discountValue),
-       startDate, endDate, Number(minPurchaseAmount), badge, isActive ? 1 : 0]
+       start, end, Number(minPurchaseAmount), badge, isActive ? 1 : 0]
     );
 
     const saleId = result.insertId;
@@ -364,20 +369,22 @@ router.put('/:id', authMiddleware, async (req, res) => {
     if (discountType !== undefined && !['percentage', 'fixed'].includes(discountType))
       return res.status(400).json({ message: 'Invalid discountType' });
 
-    const sd = startDate ?? existing.start_date;
-    const ed = endDate ?? existing.end_date;
-    if (new Date(sd) >= new Date(ed))
+    const start = startDate != null ? parseBdDateTime(startDate) : null;
+    const end = endDate != null ? parseBdDateTime(endDate) : null;
+    if ((startDate != null && !start) || (endDate != null && !end))
+      return res.status(400).json({ message: 'Invalid startDate or endDate' });
+    if ((start ?? existing.start_date) >= (end ?? existing.end_date))
       return res.status(400).json({ message: 'endDate must be after startDate' });
 
     // Support both productIds[] and products[{productId,...}]
-    const resolvedPutProducts = productConfigs?.length
+    const resolvedPutProducts = Array.isArray(productConfigs)
       ? productConfigs
       : productIds !== undefined
         ? productIds.map(id => ({ productId: id, flashSalePrice: 0, flashSaleQuantity: 0, perCustomerLimit: 1 }))
         : undefined;
 
     if (resolvedPutProducts !== undefined && resolvedPutProducts.length > 0) {
-      const allIds = resolvedPutProducts.map(p => p.productId);
+      const allIds = [...new Set(resolvedPutProducts.map(p => Number(p.productId)))];
       const [exist] = await conn.query(
         `SELECT id FROM products WHERE id IN (${allIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
         allIds
@@ -405,7 +412,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
         description ?? null,
         discountType ?? null,
         discountValue != null ? Number(discountValue) : null,
-        startDate ?? null, endDate ?? null,
+        start, end,
         minPurchaseAmount != null ? Number(minPurchaseAmount) : null,
         badge ?? null,
         isActive != null ? (isActive ? 1 : 0) : null,
