@@ -5,7 +5,8 @@ const jwt = require('jsonwebtoken');
 const authMiddleware = require('../middleware/auth');
 const customerAuthMiddleware = require('../middleware/customerAuth');
 
-const VENDOR_SECRET = process.env.VENDOR_JWT_SECRET || 'sholok_vendor_jwt_secret_2024';
+// Same secret routes/vendorAuth.js signs with.
+const VENDOR_SECRET = process.env.JWT_SECRET || 'sholok_vendor_jwt_secret_2024';
 
 // Middleware: admin OR vendor auth (for answering questions)
 const adminOrVendorAuth = async (req, res, next) => {
@@ -15,8 +16,10 @@ const adminOrVendorAuth = async (req, res, next) => {
   // Try admin token first
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.admin = decoded;
-    return next();
+    if (decoded.type !== 'vendor') {
+      req.admin = decoded;
+      return next();
+    }
   } catch (_) {}
   // Try vendor token
   try {

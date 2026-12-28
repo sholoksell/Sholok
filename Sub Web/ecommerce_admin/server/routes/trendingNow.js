@@ -3,7 +3,7 @@ const router = express.Router();
 const { applyDeals } = require('../lib/flashDeals');
 const { fmtProduct } = require('./products');
 const pool = require('../db');
-const authMiddleware = require('../middleware/adminOnly');
+const authMiddleware = require('../middleware/auth');
 
 // ── Category ancestor resolution ──────────────────────────────
 let _catCache = null;

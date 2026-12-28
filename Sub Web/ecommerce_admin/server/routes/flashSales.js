@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { parseBdDateTime } = require('../lib/flashDeals');
 const pool = require('../db');
-const authMiddleware = require('../middleware/adminOnly');
+const authMiddleware = require('../middleware/auth');
 
 function computeStatus(row) {
   if (!row.is_active) return 'inactive';

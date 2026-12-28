@@ -1,5 +1,4 @@
 const express = require('express');
-const adminOnly = require('../middleware/adminOnly');
 const { activeDeals, sellingPrice } = require('../lib/flashDeals');
 const router = express.Router();
 const pool = require('../db');
@@ -296,7 +295,7 @@ router.get('/flash-sales/:id', authMiddleware, async (req, res) => {
 });
 
 // POST /flash-sales
-router.post('/flash-sales', adminOnly, async (req, res) => {
+router.post('/flash-sales', authMiddleware, async (req, res) => {
   try {
     const {
       title, description = '', discountType = 'percentage', discountValue,
@@ -316,7 +315,7 @@ router.post('/flash-sales', adminOnly, async (req, res) => {
 });
 
 // PUT /flash-sales/:id
-router.put('/flash-sales/:id', adminOnly, async (req, res) => {
+router.put('/flash-sales/:id', authMiddleware, async (req, res) => {
   try {
     const { title, description, discountType, discountValue, startDate, endDate, minPurchaseAmount, badge, isActive } = req.body;
     const fields = {};
@@ -344,7 +343,7 @@ router.put('/flash-sales/:id', adminOnly, async (req, res) => {
 });
 
 // DELETE /flash-sales/:id
-router.delete('/flash-sales/:id', adminOnly, async (req, res) => {
+router.delete('/flash-sales/:id', authMiddleware, async (req, res) => {
   try {
     const [[row]] = await pool.query('SELECT id FROM flash_sales WHERE id = ? LIMIT 1', [req.params.id]);
     if (!row) return res.status(404).json({ message: 'Flash sale not found' });
@@ -474,7 +473,7 @@ router.get('/flash-sales/:id/products', authMiddleware, async (req, res) => {
 });
 
 // POST /flash-sales/:id/products  — replaces the entire product list
-router.post('/flash-sales/:id/products', adminOnly, async (req, res) => {
+router.post('/flash-sales/:id/products', authMiddleware, async (req, res) => {
   try {
     const { productIds = [] } = req.body;
     const flashId = req.params.id;
