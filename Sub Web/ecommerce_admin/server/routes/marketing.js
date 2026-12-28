@@ -593,7 +593,7 @@ router.get('/flash-sales/:id/products', async (req, res) => {
 });
 
 // POST /api/marketing/flash-sales/:id/products - assign products
-router.post('/flash-sales/:id/products', async (req, res) => {
+router.post('/flash-sales/:id/products', authMiddleware, async (req, res) => {
   try {
     const { productIds } = req.body;
     if (!Array.isArray(productIds)) return res.status(400).json({ message: 'productIds must be array' });
