@@ -5,8 +5,17 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
 
-// Register (for initial setup)
-router.post('/register', async (req, res) => {
+// Open only while there is no admin yet (initial setup); after that a signed-in admin must do it.
+const firstAdminOrAdmin = async (req, res, next) => {
+  try {
+    const [[{ total }]] = await pool.query('SELECT COUNT(*) AS total FROM admins');
+    return Number(total) === 0 ? next() : authMiddleware(req, res, next);
+  } catch (error) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+router.post('/register', firstAdminOrAdmin, async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
 
