@@ -4,7 +4,7 @@
  * is trusted: products, prices, stock, weight, coupon, bundle offers and delivery come from the DB.
  */
 const pool = require('../db');
-const { activeDeals, sellingPrice } = require('./flashDeals');
+const { priceLines, publicDiscount, couponBlocker } = require('./discountEngine');
 const { computeDeliveryCharge } = require('./deliveryCharge');
 const { normalizePhone, OTHER_AREA, isCompleteRow, validateAddress, validateLocation } = require('./addressBook');
 
@@ -13,15 +13,6 @@ const MAX_QTY = 99;
 const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
 function problem(code, message, extra = {}) { return { code, message, ...extra }; }
-
-async function effectivePrice(db, p) {
-  let price = sellingPrice(p);
-  try {
-    const [deal] = await activeDeals({ db, productIds: [p.id] });
-    if (deal) price = Math.min(price, deal.price);
-  } catch (err) { console.error('checkout flash price:', err.message); }
-  return round2(price);
-}
 
 async function resolveAddress(db, customerId, input) {
   // input: { addressId } | { shippingAddress } (legacy inline address, never saved)
@@ -123,9 +114,10 @@ async function buildQuote(db, customerId, input = {}) {
   const ids = [...wanted.keys()];
   const items = [];
   let subtotal = 0, weightKg = 0;
+  const lines = [], products = new Map();
   if (ids.length) {
     const [prods] = await db.query(
-      `SELECT id, name, thumbnail, regular_price, sale_price, stock, status, visibility, weight_kg, deleted_at
+      `SELECT id, name, thumbnail, regular_price, sale_price, stock, status, visibility, weight_kg, deleted_at, category_id, brand_id, vendor_id
        FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
     const byId = new Map(prods.map(p => [p.id, p]));
     for (const id of ids) {
@@ -140,14 +132,27 @@ async function buildQuote(db, customerId, input = {}) {
         problems.push(problem('OUT_OF_STOCK', Number(p.stock) > 0 ? `Only ${p.stock} left of "${p.name}".` : `"${p.name}" is out of stock.`, { productId: id, available: Math.max(0, Number(p.stock)) }));
         continue;
       }
-      const unitPrice = await effectivePrice(db, p);
-      const lineTotal = round2(unitPrice * qty);
-      subtotal += lineTotal;
       const w = Number(p.weight_kg) > 0 ? Number(p.weight_kg) : 0.5;
       weightKg += w * qty;
-      items.push({ productId: id, name: p.name, image: p.thumbnail || '', quantity: qty, unitPrice, total: lineTotal, stock: Number(p.stock) });
+      lines.push({ product: p, quantity: qty });
+      products.set(id, p);
+      items.push({ productId: id, name: p.name, image: p.thumbnail || '', quantity: qty, stock: Number(p.stock) });
     }
   }
+  // flash sales and discounts, decided for the whole cart at once (minimum purchase and caps are cart-wide)
+  const priced = await priceLines({ db, lines, customerId });
+  let originalSubtotal = 0;
+  items.forEach((item, i) => {
+    const line = priced[i];
+    Object.assign(item, {
+      unitPrice: line.unitPrice, total: line.total, originalPrice: line.originalUnit,
+      discountAmount: round2(line.originalTotal - line.total), discounts: line.applied.map(publicDiscount),
+      flashSale: line.flash?.title || null,
+    });
+    subtotal += line.total;
+    originalSubtotal += line.originalTotal;
+  });
+  originalSubtotal = round2(originalSubtotal);
   subtotal = round2(subtotal);
   weightKg = round2(weightKg) || 0.5;
 
@@ -194,7 +199,10 @@ async function buildQuote(db, customerId, input = {}) {
   let coupon = null, couponError = null;
   const code = String(input.couponCode || '').trim();
   if (code && items.length) {
-    const r = await evaluateCoupon(db, customerId, code, subtotal);
+    const blockedBy = await couponBlocker(db, priced);
+    const r = blockedBy
+      ? { error: problem('COUPON_INVALID', `Promo codes cannot be combined with "${blockedBy}".`) }
+      : await evaluateCoupon(db, customerId, code, subtotal);
     if (r.error) { couponError = r.error; problems.push(r.error); } else coupon = r.coupon;
   }
   const couponDiscount = coupon ? coupon.discount : 0;
@@ -205,7 +213,8 @@ async function buildQuote(db, customerId, input = {}) {
   return {
     ok: problems.length === 0, problems, items, subtotal, weightKg,
     delivery, deliveryCharge, bundleSavings, bundles, coupon, couponError, couponDiscount, discount, total,
-    address, addressId,
+    address, addressId, originalSubtotal, itemDiscount: round2(originalSubtotal - subtotal),
+    priced, products, // internal: used to record discount usage with the order
   };
 }
 

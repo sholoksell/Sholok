@@ -87,6 +87,14 @@ const invoiceRouter = require('./routes/invoice');
 const checkoutSettingsRouter = require('./routes/checkoutSettings');
 
 // API Routes
+// current flash/discount price on every public product response
+const storefrontPricing = require('./lib/storefrontPricing');
+app.use(storefrontPricing.middleware);
+app.use('/api/pricing', storefrontPricing.router);
+const discountRoutes = require('./routes/discounts');
+app.use('/api/discounts', discountRoutes.admin);
+app.use('/api/vendor-discounts', discountRoutes.seller);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/customer-auth', customerAuthRoutes);
 app.use('/api/categories', categoryRoutes);

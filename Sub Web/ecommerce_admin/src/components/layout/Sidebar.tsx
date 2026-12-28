@@ -77,6 +77,7 @@ export default function Sidebar() {
     { icon: ArrowLeftRight,  labelKey: 'returns',          path: '/returns' },
     { icon: BarChart3,       labelKey: 'reports',          path: '/reports' },
     { icon: Megaphone,       labelKey: 'marketing',        path: '/marketing' },
+    { icon: Tag,             labelKey: 'discountManagement', path: '/discounts' },
     { icon: TrendingUp,      labelKey: 'campaigns',        path: '/campaigns' },
     { icon: Megaphone,       labelKey: 'megaMenuFeatures', path: '/megamenu-features' },
     { icon: Megaphone,       labelKey: 'megaMenuSections', path: '/megamenu-sections', isGroup: true },

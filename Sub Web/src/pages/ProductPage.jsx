@@ -4,6 +4,7 @@ import { Minus, Plus, ShoppingCart, Heart, Share2, Star, ChevronRight, Truck, Sh
 import { productService } from '@/services/productService';
 import api from '@/lib/axios';
 import { useCartStore } from '@/store/cartStore';
+import { discountLabel } from '@/hooks/useCartPricing';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { getImageUrl, formatPrice } from '@/lib/utils';
@@ -424,6 +425,22 @@ const ProductPage = () => {
                             </>
                         )}
                     </div>
+
+                    {/* Discount details */}
+                    {product.discountInfo && (
+                        <div className="border border-green-200 bg-green-50 dark:bg-green-900/20 rounded-lg px-3 py-2 text-sm space-y-0.5">
+                            <p className="font-semibold text-green-700 dark:text-green-400">
+                                You save {formatPrice(product.discountInfo.amount)} ({product.discountInfo.percent}%)
+                            </p>
+                            <p className="text-muted-foreground">Original price {formatPrice(product.discountInfo.originalPrice)} · Discounted price {formatPrice(product.discountInfo.discountedPrice)}</p>
+                            {product.discountInfo.applied.map((d) => <p key={d.id} className="text-muted-foreground">{discountLabel(d)}</p>)}
+                        </div>
+                    )}
+                    {(product.availableDiscounts || []).filter((d) => d.minPurchase).map((d) => (
+                        <p key={d.id} className="text-sm text-green-700 dark:text-green-400">
+                            {d.name}: {d.type === 'percentage' ? `${d.value}%` : formatPrice(d.value)} off on orders of {formatPrice(d.minPurchase)} or more
+                        </p>
+                    ))}
 
                     {/* Color Family (if variants exist) */}
                     {product.variants?.some(v => v.type === 'color' || v.label?.toLowerCase() === 'color') && (

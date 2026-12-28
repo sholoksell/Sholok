@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
+const { syncUsageWithOrder } = require('../lib/discountEngine');
 
 const FINAL_STATUSES = ['delivered', 'cancelled', 'refunded'];
 
@@ -320,6 +321,7 @@ router.delete('/:id', authMiddleware, async (req, res) => {
           restoredItems += item.quantity;
         }
         await conn.query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [order.id]);
+        await syncUsageWithOrder(conn, order.id, 'cancelled');
       }
 
       await conn.query('DELETE FROM reviews WHERE customer_id = ?', [customerId]);

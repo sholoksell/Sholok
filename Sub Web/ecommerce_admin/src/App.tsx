@@ -24,6 +24,7 @@ import Reviews from "@/pages/Reviews";
 import Settings from "@/pages/Settings";
 import HomePageProduct from "@/pages/HomePageProduct";
 import FlashSales from "@/pages/FlashSales";
+import Discounts from "@/pages/Discounts";
 import TrendingNow from "@/pages/TrendingNow";
 import Discover from "@/pages/Discover";
 import Offers from "@/pages/Offers";
@@ -112,6 +113,7 @@ const App = () => (
                   <Route path="/campaigns" element={<Campaigns />} />
                   <Route path="/megamenu-features" element={<MegaMenuFeatures />} />
                   <Route path="/flash-sales" element={<FlashSales />} />
+                  <Route path="/discounts" element={<Discounts />} />
                   <Route path="/trending-now" element={<TrendingNow />} />
                   <Route path="/discover" element={<Discover />} />
                   <Route path="/offers" element={<Offers />} />
@@ -137,6 +139,7 @@ const App = () => (
                 <Route path="/vendor/wallet" element={<VendorLayout><VendorWallet /></VendorLayout>} />
                 <Route path="/vendor/store" element={<VendorLayout><VendorStore /></VendorLayout>} />
                 <Route path="/vendor/settings" element={<VendorLayout><VendorSettings /></VendorLayout>} />
+                <Route path="/vendor/discounts" element={<VendorLayout><Discounts seller /></VendorLayout>} />
                 <Route path="/vendor/live-sessions" element={<VendorLayout><VendorLiveSessions /></VendorLayout>} />
                 <Route path="/vendor/reviews" element={<VendorLayout><VendorReviewsPanel /></VendorLayout>} />
                 <Route path="/vendor" element={<Navigate to="/vendor/login" replace />} />

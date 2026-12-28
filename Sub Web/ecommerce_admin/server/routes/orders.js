@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
+const { syncUsageWithOrder } = require('../lib/discountEngine');
 const { getDivisionMaps, normalizeAddress } = require('../lib/customerDetails');
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
@@ -436,6 +437,7 @@ router.patch('/:id/status', authMiddleware, async (req, res) => {
 
     const setClauses = Object.keys(updates).map(k => `${k} = ?`).join(', ');
     await pool.query(`UPDATE orders SET ${setClauses} WHERE id = ?`, [...Object.values(updates), req.params.id]);
+    await syncUsageWithOrder(pool, req.params.id, status);
 
     await pool.query(
       'INSERT INTO order_status_history (order_id, status, note) VALUES (?, ?, ?)',

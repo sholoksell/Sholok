@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const AB = require('../lib/addressBook');
 const { buildQuote } = require('../lib/checkoutQuote');
+const { recordUsage, syncUsageWithOrder, DiscountUnavailable } = require('../lib/discountEngine');
 const { OTHER_AREA } = AB;
 
 let sendMail, renderOrderConfirmationHtml;
@@ -339,6 +340,15 @@ router.post('/orders', customerAuthMiddleware, async (req, res) => {
       );
     }
 
+    // locks and re-checks each applied discount, so usage limits hold under simultaneous orders
+    try {
+      await recordUsage(conn, { orderId, customerId: req.customer.id, priced: quote.priced, products: quote.products });
+    } catch (err) {
+      if (!(err instanceof DiscountUnavailable)) throw err;
+      await conn.rollback();
+      return res.status(409).json({ code: 'QUOTE_CHANGED', message: err.message });
+    }
+
     if (quote.coupon) {
       await conn.query('UPDATE coupons SET used_count = used_count + 1 WHERE code = ?', [quote.coupon.code]);
     }
@@ -460,6 +470,7 @@ router.put('/orders/:id/cancel', customerAuthMiddleware, async (req, res) => {
         await conn.query('UPDATE products SET stock = stock + ? WHERE id = ?', [item.quantity, item.product_id]);
       }
       await conn.query("UPDATE orders SET status = 'cancelled', cancelled_at = NOW() WHERE id = ?", [order.id]);
+      await syncUsageWithOrder(conn, order.id, 'cancelled');
       await conn.commit();
     } catch (err) {
       await conn.rollback();
@@ -718,6 +729,7 @@ const publicQuote = (q) => ({
   delivery: q.delivery, deliveryCharge: q.deliveryCharge, bundleSavings: q.bundleSavings, bundles: q.bundles,
   coupon: q.coupon, couponError: q.couponError, couponDiscount: q.couponDiscount, discount: q.discount,
   total: q.total, address: q.address, addressId: q.addressId,
+  originalSubtotal: q.originalSubtotal, itemDiscount: q.itemDiscount,
 });
 
 router.post('/checkout/quote', customerAuthMiddleware, async (req, res) => {

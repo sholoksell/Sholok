@@ -3,8 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useVendorAuth } from '@/contexts/VendorAuthContext';
 import {
   LayoutDashboard, Package, ShoppingCart, Truck, Wallet, Settings,
-  Store, BarChart2, ArrowLeftRight, Bell, LogOut, Menu, X, ChevronDown, Video, Star
-} from 'lucide-react';
+  Store, BarChart2, ArrowLeftRight, Bell, LogOut, Menu, X, ChevronDown, Video, Star, Percent } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 
 const navItems = [
@@ -14,6 +13,7 @@ const navItems = [
   { href: '/vendor/shipments', label: 'Shipments', icon: Truck },
   { href: '/vendor/returns', label: 'Returns', icon: ArrowLeftRight },
   { href: '/vendor/inventory', label: 'Inventory', icon: BarChart2 },
+  { href: '/vendor/discounts', label: 'Discounts', icon: Percent },
   { href: '/vendor/wallet', label: 'Wallet', icon: Wallet },
   { href: '/vendor/store', label: 'Store Profile', icon: Store },
   { href: '/vendor/live-sessions', label: 'Live Sessions', icon: Video },

@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { X, Minus, Plus, ShoppingBag, Trash2, ArrowRight, ShoppingCart } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { useUIStore } from '@/store/uiStore';
+import { useCartPricing, discountLabel } from '@/hooks/useCartPricing';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
 import { EmptyCart } from '@/components/EmptyStates';
@@ -73,7 +74,10 @@ const CartSidebar = () => {
   };
 
   const items = cart?.items || [];
-  const subtotal = items.reduce((sum, item) => sum + (parseFloat(item.price) * (item.quantity || 1)), 0);
+  const { byId, totals } = useCartPricing(items);
+  const priceOf = (item) => byId[item.productId || item._id];
+  const lineTotal = (item) => (priceOf(item)?.quantity === item.quantity ? priceOf(item).total : parseFloat(priceOf(item)?.unitPrice ?? item.price) * (item.quantity || 1));
+  const subtotal = totals ? totals.total : items.reduce((sum, item) => sum + lineTotal(item), 0);
   const totalItems = items.reduce((sum, item) => sum + (item.quantity || 1), 0);
 
   // Don't render anything on checkout page (sidebar + orbit cart)
@@ -221,10 +225,17 @@ const CartSidebar = () => {
                           </button>
                         </div>
                         {/* Line subtotal */}
-                        <div className="font-bold text-[#5D0096] text-sm">
-                          ৳{(parseFloat(item.price) * item.quantity).toFixed(2)}
+                        <div className="text-right">
+                          {priceOf(item)?.discountAmount > 0 && (
+                            <div className="text-xs text-gray-400 line-through">৳{(priceOf(item).originalPrice * item.quantity).toFixed(2)}</div>
+                          )}
+                          <div className="font-bold text-[#5D0096] text-sm">৳{lineTotal(item).toFixed(2)}</div>
                         </div>
                       </div>
+
+                      {priceOf(item)?.discounts.map((d) => (
+                        <p key={d.id} className="text-xs text-green-700 mt-1">{discountLabel(d)}: −৳{d.amount.toFixed(2)}</p>
+                      ))}
 
                     </div>
                   </motion.div>
@@ -235,6 +246,12 @@ const CartSidebar = () => {
             {/* Footer */}
             {items.length > 0 && (
               <div className="border-t bg-gray-50 p-4 space-y-3 flex-shrink-0">
+                {totals?.totalDiscount > 0 && (
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between text-gray-600"><span>Original price</span><span>৳{totals.originalTotal.toFixed(2)}</span></div>
+                    <div className="flex justify-between text-green-700"><span>Total discount</span><span>−৳{totals.totalDiscount.toFixed(2)}</span></div>
+                  </div>
+                )}
                 {/* Subtotal */}
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-gray-600">Subtotal ({totalItems} items)</span>
