@@ -143,6 +143,13 @@ async function priceLines({ db = pool, lines, customerId, listing = false }) {
     [discounts, settings] = await Promise.all([loadRunning(db), loadSettings(db)]);
     if (discounts.length) {
       customer = await loadCustomer(db, customerId);
+      // a discount this customer has used up is not offered to them again
+      if (customer) {
+        const [used] = await db.query(
+          "SELECT discount_id, COUNT(*) AS n FROM discount_usages WHERE customer_id = ? AND status = 'applied' GROUP BY discount_id", [customerId]);
+        const spent = new Map(used.map(u => [u.discount_id, Number(u.n)]));
+        discounts = discounts.filter(d => !d.usage_per_customer || (spent.get(d.id) || 0) < d.usage_per_customer);
+      }
       const [cats] = await db.query('SELECT id, parent_id FROM categories');
       parents = new Map(cats.map(c => [c.id, c.parent_id]));
     }
