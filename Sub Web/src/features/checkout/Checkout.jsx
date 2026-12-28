@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   MapPin, ShoppingBag, Truck, CreditCard, Minus, Plus, ArrowRight, ShieldCheck, CircleHelp, Check, X, Banknote,
@@ -30,7 +30,7 @@ function Section({ icon, title, subtitle, children, extra }) {
   );
 }
 
-function Modal({ open, onClose, title, children, className = '', container }) {
+function Modal({ open, onClose, onCloseButton, title, children, className = '', container }) {
   return (
     <Dialog.Root open={open} onOpenChange={(value) => { if (!value) onClose(); }}>
       <Dialog.Portal container={container}>
@@ -38,7 +38,7 @@ function Modal({ open, onClose, title, children, className = '', container }) {
         <Dialog.Content className={`success-modal ${className}`} aria-describedby={undefined}>
           <Dialog.Title className="modal-title">{title}</Dialog.Title>
           {children}
-          <Dialog.Close asChild><Button variant="control" size="icon" className="modal-close" aria-label="Close"><X /></Button></Dialog.Close>
+          <Dialog.Close asChild><Button variant="control" size="icon" className="modal-close" aria-label="Close" onClick={onCloseButton}><X /></Button></Dialog.Close>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -79,6 +79,7 @@ const serverErrors = (errors = {}) => {
 };
 
 export default function Checkout({ customer }) {
+  const navigate = useNavigate();
   const { cart: cartState, updateCartItem, removeFromCart } = useCartStore();
   const allItems = cartState?.items || [];
 
@@ -397,11 +398,11 @@ export default function Checkout({ customer }) {
                       {hasSelection && currentCard
                         ? <AddressCard testId="selected-address" address={{ ...currentCard, isDefault: !!defaultAddress && selectedAddressId === defaultAddress.id }} />
                         : <p className="notice" role="alert">Select a delivery address to continue. Older addresses need a division, district, area and street first.{' '}<Button type="button" variant="control" className="text-action" data-testid="complete-address" onClick={() => startEditAddress(addressBook.find((a) => a.isDefault) || addressBook[0])}>Complete address</Button></p>}
-                      {hasSelection && (
-                        <div className="address-bottom"><label className="save-address"><input type="checkbox" checked={selectedAddressId ? true : saveAddress} disabled={!!selectedAddressId} onChange={(e) => setSaveAddress(e.target.checked)} />Save this address to your Address Book</label></div>
+                      {oneTime && (
+                        <div className="address-bottom"><label className="save-address"><input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />Save this address to your Address Book</label></div>
                       )}
                       <div className="address-card-controls">
-                        {addressBook.length > 0 && <Button type="button" variant="control" className="text-action" data-testid="change-address" onClick={() => { setSelectionCandidate(selectedAddressId ?? defaultAddress?.id ?? addressBook[0]?.id ?? null); setSelectionOpen(true); }}>Change address</Button>}
+                        {addressBook.length > 1 && <Button type="button" variant="control" className="text-action" data-testid="change-address" onClick={() => { setSelectionCandidate(selectedAddressId ?? defaultAddress?.id ?? addressBook[0]?.id ?? null); setSelectionOpen(true); }}>Change address</Button>}
                         <Button type="button" variant="control" className="text-action" data-testid="add-new-address" onClick={startAddAddress}><PlusCircle size={16} />Add new address</Button>
                         <Button type="button" variant="control" className="text-action" onClick={() => setBookOpen(true)}><BookUser size={16} />Manage address book</Button>
                       </div>
@@ -472,7 +473,7 @@ export default function Checkout({ customer }) {
                     <span className="shipping-copy"><strong>Standard Delivery</strong><small>{shipping.estimate}</small></span>
                     <strong className="shipping-price" data-testid="shipping-fee">{quoteLoading && selected.length ? '…' : showPrice ? money(shipping.fee) : '—'}</strong>
                   </div>
-                  {shipping.available && delivery?.groupName && <small style={{ display: 'block', marginTop: 10, fontSize: 13, color: 'var(--faint)' }}>Rate group: {delivery.groupName}{delivery.weightKg ? ` · ${delivery.weightKg} kg` : ''}</small>}
+                  {shipping.available && delivery?.groupName && <small style={{ display: 'block', marginTop: 10, fontSize: 13, color: 'var(--faint)' }}>Delivery Rate Group: {delivery.groupName}{delivery.weightKg ? ` · ${delivery.weightKg} kg` : ''}</small>}
                   {!shipping.available && address.district && !quoteLoading && delivery && <p className="delivery-error" role="alert">Delivery is not available for this address. Choose another address before confirming.</p>}
                 </Section>
               </div>
@@ -570,7 +571,7 @@ export default function Checkout({ customer }) {
           <div className="modal-actions"><Button type="button" variant="control" onClick={() => { setDeleteId(null); setBookOpen(true); }}>Cancel</Button><Button type="button" variant="checkout" className="delete-confirm-button" data-testid="confirm-delete-address" onClick={() => deleteId && deleteAddress(deleteId)}><Trash2 />Delete address</Button></div>
         </div>
       </Modal>
-      <Modal container={portalEl} open={!!confirmed} onClose={() => { setConfirmed(null); }} title="Order Confirmed!">
+      <Modal container={portalEl} open={!!confirmed} onClose={() => { setConfirmed(null); }} onCloseButton={() => navigate('/account?tab=orders')} title="Order Confirmed!">
         {confirmed && <>
           <div className="success-check"><PackageCheck /></div>
           <h2>Thank you for your order.</h2>
