@@ -49,6 +49,7 @@ import VendorReviews from "@/pages/VendorReviews";
 import Campaigns from "@/pages/Campaigns";
 import MegaMenuFeatures from "@/pages/MegaMenuFeatures";
 import VendorDashboardAdmin from "@/pages/VendorDashboardAdmin";
+import TopSlider from "@/pages/TopSlider";
 import NotFound from "@/pages/NotFound";
 
 // Vendor Panel Pages
@@ -94,6 +95,7 @@ const App = () => (
                   <Route path="/shipping" element={<Shipping />} />
                   <Route path="/reports" element={<Reports />} />
                   <Route path="/marketing" element={<Marketing />} />
+                  <Route path="/top-slider/*" element={<TopSlider />} />
                   <Route path="/reviews" element={<Reviews />} />
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/home-page-product" element={<HomePageProduct />} />

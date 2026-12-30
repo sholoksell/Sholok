@@ -30,6 +30,7 @@ import {
   Video,
   Globe,
   Zap,
+  Images,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -77,6 +78,7 @@ export default function Sidebar() {
     { icon: ArrowLeftRight,  labelKey: 'returns',          path: '/returns' },
     { icon: BarChart3,       labelKey: 'reports',          path: '/reports' },
     { icon: Megaphone,       labelKey: 'marketing',        path: '/marketing' },
+    { icon: Images,          labelKey: 'topSlider',        path: '/top-slider' },
     { icon: Tag,             labelKey: 'discountManagement', path: '/discounts' },
     { icon: TrendingUp,      labelKey: 'campaigns',        path: '/campaigns' },
     { icon: Megaphone,       labelKey: 'megaMenuFeatures', path: '/megamenu-features' },

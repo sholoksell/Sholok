@@ -1,0 +1,65 @@
+/* Sizes react to the slider's own width (container queries), so the admin preview matches the live page. */
+.ts-root { position: relative; overflow: hidden; }
+.ts-frame { position: absolute; inset: 0; transition-property: opacity, transform; transition-timing-function: ease; }
+.ts-slide { container-type: inline-size; position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
+.ts-image, .ts-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ts-image { z-index: -3; }
+.ts-layer { z-index: -2; pointer-events: none; }
+.ts-scrim { z-index: -1; display: none; }
+
+.ts-body { display: flex; width: 100%; height: 100%; padding: 20px 24px 32px; align-items: center; justify-content: flex-start; }
+.ts-text { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; text-align: left; }
+.ts-h-center .ts-body { justify-content: center; }
+.ts-h-center .ts-text { align-items: center; text-align: center; }
+.ts-h-right .ts-body { justify-content: flex-end; }
+.ts-h-right .ts-text { align-items: flex-end; text-align: right; }
+.ts-v-top .ts-body { align-items: flex-start; }
+.ts-v-bottom .ts-body { align-items: flex-end; }
+
+.ts-tagline { border-radius: 999px; padding: 4px 12px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.ts-heading { margin: 0; font-size: max(24px, min(var(--ts-heading), 5.2cqw)); line-height: 1.12; font-weight: 800; text-wrap: balance; }
+.ts-sub { display: none; margin: 0; max-width: 42ch; font-size: min(var(--ts-sub), 14px); line-height: 1.5; }
+.ts-desc { display: none; margin: 0; max-width: 52ch; font-size: 14px; line-height: 1.5; opacity: .85; }
+.ts-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.ts-h-center .ts-buttons { justify-content: center; }
+.ts-h-right .ts-buttons { justify-content: flex-end; }
+.ts-cta { display: inline-flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 999px; padding: 9px 20px; font-size: 14px; font-weight: 600; background: var(--ts-bg); color: var(--ts-fg); box-shadow: 0 1px 2px rgb(0 0 0 / .06); transition: background .2s, color .2s, transform .2s; }
+.ts-cta:hover { background: var(--ts-hover-bg); color: var(--ts-hover-fg); transform: translateY(-2px); }
+
+@container (max-width: 639px) {
+  .ts-slide:not(.ts-has-mobile) .ts-scrim { display: block; background: linear-gradient(90deg, rgb(255 255 255 / .9), rgb(255 255 255 / .6) 55%, rgb(255 255 255 / 0)); }
+}
+@container (min-width: 640px) {
+  .ts-body { padding: 28px 56px 36px; }
+  .ts-sub { display: block; }
+}
+@container (min-width: 900px) {
+  .ts-body { padding: 48px 64px; }
+  .ts-text { gap: 16px; }
+  .ts-sub { font-size: var(--ts-sub); }
+  .ts-desc { display: block; }
+  .ts-cta { padding: 12px 24px; }
+}
+
+.ts-arrow { position: absolute; top: 50%; z-index: 10; display: none; width: 40px; height: 40px; place-items: center; border-radius: 999px; transform: translateY(-50%); background: rgb(255 255 255 / .9); color: #5D0096; box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
+.ts-arrow:hover { background: #fff; }
+.ts-arrow:disabled { opacity: .4; cursor: default; }
+.ts-prev { left: 12px; }
+.ts-next { right: 12px; }
+@media (min-width: 768px) { .ts-arrow { display: grid; } }
+.ts-dots { position: absolute; bottom: 16px; left: 50%; z-index: 10; display: flex; gap: 8px; transform: translateX(-50%); }
+.ts-dot { width: 8px; height: 8px; border-radius: 999px; background: rgb(93 0 150 / .3); transition: width .3s, background .3s; }
+.ts-dot-on { width: 28px; background: #5D0096; }
+
+.ts-anim { animation-duration: var(--ts-duration); animation-delay: var(--ts-delay); animation-fill-mode: both; }
+.ts-anim-fade-in { animation-name: ts-fade; }
+.ts-anim-slide-up { animation-name: ts-up; }
+.ts-anim-slide-left { animation-name: ts-left; }
+.ts-anim.ts-late { animation-delay: calc(var(--ts-delay) + 120ms); }
+@keyframes ts-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ts-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes ts-left { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ts-frame, .ts-cta, .ts-dot { transition: none !important; }
+  .ts-anim { animation: none; }
+}

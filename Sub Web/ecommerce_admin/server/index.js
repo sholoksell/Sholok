@@ -110,6 +110,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/marketing', marketingRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/banners', bannerRoutes);
+app.use('/api/top-slider', require('./routes/topSlider'));
 app.use('/api/home-sections', homeSectionRoutes);
 app.use('/api/vendors', vendorRoutes);
 app.use('/api/warehouses', warehouseRoutes);
