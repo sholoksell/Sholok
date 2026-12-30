@@ -24,7 +24,6 @@ const CATEGORIES: Category[] = [
   "For You",
   "Technology",
   "News",
-  "Webtoon",
   "Fashion & Beauty",
   "Living",
   "Food",

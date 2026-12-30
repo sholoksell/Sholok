@@ -53,8 +53,6 @@ const SERVICES: Service[] = [
   { icon: Cloud,      labelEn: "Weather",       labelBn: "আবহাওয়া",            category: "Utilities",                 categoryBn: "ইউটিলিটি",                    path: "/weather",                 external: false },
   { icon: Mail,       labelEn: "Mail",          labelBn: "মেইল",               category: "Utilities",                 categoryBn: "ইউটিলিটি",                    path: "/mail/",                   external: false },
   // Entertainment
-  { icon: BookMarked, labelEn: "Webtoon",       labelBn: "ওয়েবটুন",            category: "Entertainment",             categoryBn: "বিনোদন",                      path: "/webtoon/",                external: false },
-  { icon: BookOpen,   labelEn: "Series",        labelBn: "সিরিজ",              category: "Entertainment",             categoryBn: "বিনোদন",                      path: "/series/",                 external: false },
   { icon: Tv,         labelEn: "TV / Videos",   labelBn: "টিভি",               category: "Entertainment",             categoryBn: "বিনোদন",                      path: "/tv",                      external: false },
   { icon: Music,      labelEn: "Music",         labelBn: "মিউজিক",             category: "Entertainment",             categoryBn: "বিনোদন",                      path: "/music/",                  external: false },
   // Finance & Lifestyle

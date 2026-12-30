@@ -35,7 +35,6 @@ const Footer = () => {
                             <li><Link to="#" className="hover:text-white transition-colors">{t("entertainment")}</Link></li>
                             <li><Link to="#" className="hover:text-white transition-colors">{t("sports")}</Link></li>
                             <li><Link to="#" className="hover:text-white transition-colors">{t("economy")}</Link></li>
-                            <li><Link to="#" className="hover:text-white transition-colors">{t("webtoon")}</Link></li>
                             <li><Link to="#" className="hover:text-white transition-colors">{t("fashionBeauty")}</Link></li>
                             <li><Link to="#" className="hover:text-white transition-colors">{t("food")}</Link></li>
                         </ul>
@@ -50,7 +49,6 @@ const Footer = () => {
                             <li><Link to="#" className="hover:text-white transition-colors">{t("news")}</Link></li>
                             <li><Link to="#" className="hover:text-white transition-colors">{t("mail")}</Link></li>
                             <li><Link to="#" className="hover:text-white transition-colors">{t("maps")}</Link></li>
-                            <li><Link to="#" className="hover:text-white transition-colors">{t("webtoon")}</Link></li>
                         </ul>
                     </div>
 

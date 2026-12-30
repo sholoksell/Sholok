@@ -27,8 +27,6 @@ const ALL_SERVICES = [
   { icon: Store,       label: "smartStore",  labelBn: "স্মার্ট স্টোর",   labelEn: "Smart Store",  status: "live" as const, category: "shopping",      color: "bg-teal-100 text-teal-600 dark:bg-teal-900/40 dark:text-teal-400",             path: "/smartstore" },
   { icon: Newspaper,   label: "news",        labelBn: "নিউজ",            labelEn: "News",         status: "live" as const, category: "media",         color: "bg-slate-100 text-slate-600 dark:bg-slate-800/60 dark:text-slate-400",         path: "/news" },
   { icon: FileText,    label: "blog",        labelBn: "ব্লগ",             labelEn: "Blog",         status: "live" as const, category: "media",         color: "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400",  path: "/blog" },
-  { icon: BookOpen,    label: "webtoon",     labelBn: "ওয়েবটুন",          labelEn: "Webtoon",      status: "beta" as const, category: "media",         color: "bg-orange-100 text-orange-600 dark:bg-orange-900/40 dark:text-orange-400",     path: "/webtoon/" },
-  { icon: BookMarked,  label: "series",      labelBn: "সিরিজ",            labelEn: "Series",       status: "beta" as const, category: "media",         color: "bg-pink-100 text-pink-600 dark:bg-pink-900/40 dark:text-pink-400",             path: "/series/" },
   { icon: Tv,          label: "tv",          labelBn: "টিভি",             labelEn: "TV",           status: "soon" as const, category: "media",         color: "bg-purple-100 text-purple-600 dark:bg-purple-900/40 dark:text-purple-400",     path: "/tv" },
   { icon: Wallet,      label: "pay",         labelBn: "পে",               labelEn: "Pay",          status: "live" as const, category: "finance",       color: "bg-green-100 text-green-600 dark:bg-green-900/40 dark:text-green-400",         path: "/pay" },
   { icon: TrendingUp,  label: "finance",     labelBn: "ফাইন্যান্স",        labelEn: "Finance",      status: "live" as const, category: "finance",       color: "bg-yellow-100 text-yellow-600 dark:bg-yellow-900/40 dark:text-yellow-400",     path: "/finance" },
@@ -42,7 +40,6 @@ const ALL_SERVICES = [
   { icon: LineChart,   label: "knowledgeIn", labelBn: "জ্ঞান ইন",          labelEn: "Knowledge",    status: "live" as const, category: "knowledge",     color: "bg-lime-100 text-lime-600 dark:bg-lime-900/40 dark:text-lime-400",             path: "/qna" },
   { icon: Cloud,       label: "weather",     labelBn: "আবহাওয়া",           labelEn: "Weather",      status: "live" as const, category: "utility",       color: "bg-sky-100 text-sky-600 dark:bg-sky-900/40 dark:text-sky-400",                 path: "/weather" },
   { icon: Briefcase,   label: "jobPortal",   labelBn: "জব পোর্টাল",        labelEn: "Job Portal",   status: "live" as const, category: "career",        color: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400",             path: "/job-portal/" },
-  { icon: ShieldCheck, label: "adminPanel",  labelBn: "অ্যাডমিন",           labelEn: "Admin Panel",  status: "live" as const, category: "system",        color: "bg-gray-200 text-gray-700 dark:bg-gray-800/50 dark:text-gray-300",             path: "/home/admin/" },
 ];
 
 // Quick nav links for second row
