@@ -82,10 +82,27 @@ const voices = () => new Promise<SpeechSynthesisVoice[]>(resolve => {
 });
 
 let generation = 0;
+let runId = 0; // only the newest run of sentences may report back
+let resume: (() => void) | null = null;
 
 export function stopSpeaking() {
   generation += 1;
+  runId += 1;
+  resume = null;
   window.speechSynthesis?.cancel();
+}
+
+/**
+ * The browser's own pause() does nothing with online voices, so pausing stops the speech and
+ * resuming starts again from the sentence that was being read.
+ */
+export function pauseSpeaking() {
+  runId += 1;
+  window.speechSynthesis?.cancel();
+}
+
+export function resumeSpeaking() {
+  resume?.();
 }
 
 let working = ""; // the voice that last spoke successfully
@@ -110,25 +127,32 @@ export async function speakText(text: string, lang: string, onDone: (failed?: bo
   // Long utterances are cut off by some browsers, so speak sentence by sentence.
   const parts = text.replace(/৳/g, lang === "bn" ? "টাকা " : "taka ").match(/[^.!?।\n]+[.!?।]?/g) || [text];
   let attempt = 0;
+  let sentence = 0;
   const run = () => {
     const voice = candidates[attempt];
-    const mine = attempt;
-    parts.forEach((part, i) => {
+    const mine = ++runId;
+    parts.slice(sentence).forEach((part, offset) => {
+      const i = sentence + offset;
       const u = new SpeechSynthesisUtterance(part.trim());
       u.lang = code;
       if (voice) u.voice = voice;
-      u.onstart = () => { if (voice) working = voice.name; };
+      u.onstart = () => {
+        if (mine !== runId) return;
+        sentence = i;
+        if (voice) working = voice.name;
+      };
       u.onerror = e => {
-        if (turn !== generation || mine !== attempt || e.error === "interrupted" || e.error === "canceled") return;
+        if (mine !== runId || e.error === "interrupted" || e.error === "canceled") return;
         attempt += 1;
         window.speechSynthesis.cancel();
         if (attempt < candidates.length) window.setTimeout(() => { if (turn === generation) run(); }, 150);
         else onDone(true);
       };
-      if (i === parts.length - 1) u.onend = () => { if (turn === generation && mine === attempt) onDone(); };
+      if (i === parts.length - 1) u.onend = () => { if (mine === runId) onDone(); };
       window.speechSynthesis.speak(u);
     });
   };
+  resume = run;
   run();
   return "playing";
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Maximize2, Mic, Minus, RotateCcw, Send, Square, Trash2, Volume2, VolumeX, X, Pause, Play } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { listen, speakText, stopSpeaking } from "./voice";
+import { listen, pauseSpeaking, resumeSpeaking, speakText, stopSpeaking } from "./voice";
 
 interface Product {
   id: number; name: string; image: string | null; category: string | null; brand: string | null;
@@ -105,7 +105,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
         : t("This device has no voice for this language.", "এই ডিভাইসে এই ভাষার ভয়েস নেই।"));
   };
   const hush = () => { stopSpeaking(); setPlaying(null); setPaused(false); };
-  const pause = () => { if (paused) window.speechSynthesis.resume(); else window.speechSynthesis.pause(); setPaused(!paused); };
+  const pause = () => { if (paused) resumeSpeaking(); else pauseSpeaking(); setPaused(!paused); };
 
   const request = useCallback(async (out: Outgoing) => {
     const turn = ++generation.current;
