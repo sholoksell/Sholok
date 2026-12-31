@@ -84,16 +84,23 @@ async function runJob({ image, items, indexFile }) {
   let index = {};
   try { index = JSON.parse(fs.readFileSync(indexFile, 'utf8')); } catch { /* first run */ }
   const fresh = {};
+  const save = data => {
+    fs.writeFileSync(`${indexFile}.tmp`, JSON.stringify(data));
+    fs.renameSync(`${indexFile}.tmp`, indexFile);
+  };
+  let added = 0;
   const featuresFor = async file => {
     const key = `${file}|${fs.statSync(file).mtimeMs}`;
+    if (key in fresh) return fresh[key];
     fresh[key] = key in index ? index[key] : await describe(file).catch(() => null);
+    // Saved as it goes, so a job that runs out of time is not started from nothing again.
+    if (!(key in index) && ++added % 10 === 0) save({ ...index, ...fresh });
     return fresh[key];
   };
   const query = image ? await describe(Buffer.from(image, 'base64')) : null;
   for (const item of items) await featuresFor(item.file);
   if (Object.keys(fresh).some(key => !(key in index)) || Object.keys(index).length !== Object.keys(fresh).length) {
-    fs.writeFileSync(`${indexFile}.tmp`, JSON.stringify(fresh));
-    fs.renameSync(`${indexFile}.tmp`, indexFile);
+    save(fresh);
   }
   return compare(query, items, featuresFor);
 }
@@ -106,19 +113,19 @@ function createVisual({ load, indexFile = path.join(__dirname, '../../.photo-ind
   if (load) return { match: async (buffer, items) => compare(await load(buffer), items, load), warm: async () => {} };
 
   let queue = Promise.resolve();
-  const inChild = job => new Promise((resolve, reject) => {
-    const child = execFile(process.execPath, ['--max-old-space-size=200', __filename], { timeout: 40000, maxBuffer: 1e6 },
+  const inChild = (job, timeout) => new Promise((resolve, reject) => {
+    const child = execFile(process.execPath, ['--max-old-space-size=200', __filename], { timeout, maxBuffer: 1e6 },
       (error, stdout) => (error ? reject(new Error(`photo worker: ${String(error.message).slice(-200)}`)) : resolve(JSON.parse(stdout))));
     child.stdin.end(JSON.stringify(job));
   });
-  const run = job => {
-    const result = queue.then(() => inChild(job));
+  const run = (job, timeout) => {
+    const result = queue.then(() => inChild(job, timeout));
     queue = result.catch(() => {});
     return result;
   };
   return {
-    match: (buffer, items) => run({ image: buffer.toString('base64'), items, indexFile }),
-    warm: items => run({ items, indexFile }),
+    match: (buffer, items) => run({ image: buffer.toString('base64'), items, indexFile }, 40000),
+    warm: items => run({ items, indexFile }, 300000),
   };
 }
 
