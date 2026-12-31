@@ -119,7 +119,9 @@ function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
     const sort = q.sort || (a.cheapest ? 'price_asc' : '');
     if (sort === 'price_asc') found.sort((x, y) => x.price - y.price);
     if (sort === 'price_desc') found.sort((x, y) => y.price - x.price);
-    return { total: found.length, products: found.slice(0, Math.min(Number(q.limit) || 6, 8)) };
+    const total = found.length;
+    if (q.exclude) found = found.filter(c => !q.exclude.includes(c.id));
+    return { total, left: found.length, products: found.slice(0, Math.min(Number(q.limit) || 6, 8)) };
   }
 
   async function details(ids) {
@@ -180,11 +182,11 @@ function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
   }
 
   /** Other in-stock products in the same category (then its parent), cheapest first. */
-  async function similar(id, { cheaper = false, limit = 4 } = {}) {
+  async function similar(id, { cheaper = false, limit = 4, exclude = [] } = {}) {
     const [products, map] = await Promise.all([rows(), categoryMap()]);
     const own = products.find(p => p.id === Number(id));
     if (!own) return [];
-    const others = products.filter(p => p.id !== own.id && p.stock > 0);
+    const others = products.filter(p => p.id !== own.id && p.stock > 0 && !exclude.includes(p.id));
     let near = others.filter(p => p.category_id === own.category_id);
     const parent = map.get(own.category_id)?.parent_id;
     if (!near.length && parent) near = others.filter(p => map.get(p.category_id)?.parent_id === parent);

@@ -60,7 +60,7 @@ const handle = createAgent({ db, catalog, providers, visual, web });
     });
   });
 
-  const ids = list => (Array.isArray(list) ? list : []).map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 8);
+  const ids = (list, max = 8) => (Array.isArray(list) ? list : []).map(Number).filter(n => Number.isInteger(n) && n > 0).slice(-max);
 
   /** Only the rating is logged: no message text, address or account. */
   router.post('/feedback', (req, res) => {
@@ -91,7 +91,8 @@ const handle = createAgent({ db, catalog, providers, visual, web });
     const prefs = body.prefs && typeof body.prefs === 'object'
       ? { budgetMax: Number(body.prefs.budgetMax) || undefined, budgetMin: Number(body.prefs.budgetMin) || undefined, topic: String(body.prefs.topic || '').slice(0, 60),
           lang: ['bn', 'en'].includes(body.prefs.lang) ? body.prefs.lang : undefined,
-          seen: ids(body.prefs.seen), viewed: ids(body.prefs.viewed), focus: ids([body.prefs.focus])[0] }
+          seen: ids(body.prefs.seen), viewed: ids(body.prefs.viewed), focus: ids([body.prefs.focus])[0],
+          query: String(body.prefs.query || '').slice(0, 200), shown: ids(body.prefs.shown, 60) }
       : {};
 
     active += 1;

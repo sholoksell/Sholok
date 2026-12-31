@@ -207,7 +207,7 @@ test('universal assistant: knowledge, translation, other sites, photo follow-up'
   const ai = { available: () => [{ name: 'gemini' }], complete: async request => { sent.push(request); return { provider: 'gemini', message: { content: 'It looks like a phone. A typical one costs ৳20000.' } }; } };
   const online = createAgent({ db, catalog, providers: ai, web, visual: { match: async () => [] } });
   const photo = await online({ image: 'data:image/jpeg;base64,AAAA', message: 'what is this?' });
-  assert.match(photo.reply, /looks like a phone[\s\S]*not currently available in Sholok/);
+  assert.match(photo.reply, /looks like a phone[\s\S]*no matching product photo at Sholok/);
   const follow = await online({ message: 'what colour is it?', contextImage: 'data:image/jpeg;base64,BBBB' });
   assert.equal(sent.at(-1).messages.at(-1).content[1].image_url.url, 'data:image/jpeg;base64,BBBB');
   assert.match(follow.reply, /৳20000/);
@@ -256,4 +256,28 @@ test('a product named in the message wins over the list on screen', async () => 
   const r = await agent({ message: 'suprme er details bolo', prefs: list.prefs });
   assert.equal(r.prefs.focus, 2);
   assert.match(r.reply, /Supreme/);
+});
+
+test('clear-chat commands are recognised before any product search', async () => {
+  for (const m of ['clear this chat', 'clear chat', 'chat clear koro', 'sob message delete koro', 'নতুন করে শুরু করো', 'চ্যাট পরিষ্কার করো', 'notun kore suru kori', 'Clear Chat!', 'চ্যাট ক্লিয়ার করুন']) {
+    const r = await agent({ message: m });
+    assert.equal(r.action, 'clear', m);
+    assert.ok(!r.links, m);
+  }
+  for (const m of ['clear glass dekhao', 'how to clear chat history in messenger', 'delete koro na']) assert.equal(nlu.isClearCommand(m), false, m);
+});
+
+test('"other product" requests continue the search without repeating products', async () => {
+  const first = await agent({ message: 'lawn under 2200' });
+  assert.deepEqual(first.products.map(p => p.id), [2]);
+  for (const m of ['onno product dhakho', 'aro product dekhao', 'onno ekta dekhao', 'eta chara aro ki ase?', 'আরেকটা দেখাও', 'অন্য পণ্য দেখাও', 'same category theke onno product']) {
+    const r = await agent({ message: m, prefs: first.prefs });
+    assert.ok(!r.products.some(p => p.id === 2), m);
+    assert.ok(!r.links?.length, m);
+    assert.equal(r.lang, 'bn', m);
+  }
+  const fresh = await agent({ message: 'onno product dhakho' });
+  assert.match(fresh.reply, /কী ধরনের/);
+  const unknown = await agent({ message: 'zzqx bujhao dekhi' });
+  assert.ok(!unknown.links?.length);
 });

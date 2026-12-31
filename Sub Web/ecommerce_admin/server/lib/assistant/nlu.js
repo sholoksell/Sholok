@@ -6,7 +6,7 @@ const normalizeDigits = s => String(s)
   .replace(/(\d),(?=\d)/g, '$1');
 
 /** Banglish written in Latin letters is answered in Bangla. Includes common short and loose spellings. */
-const BANGLISH = 'ami amar amake amk amr apni apnar tumi tomar lagbe lgbe lagto chai chaii chaichi dekhan dekhao dekhaw dekhi dekhte dekhaben koto kto koy koyta taka takar tk moddhe modde vitore bhitore niche upore bhalo bhlo valo vlo kichu kisu ache ase asey ace nai nei naki kothay kothai kivabe kibhabe kemne kmne kemon kmon keno dam daam damer jonno jnno jonne hobe hbe hoy hoyeche den din dao daw dewa diben dibo bolo bolen bolun blen blun koro korun korbo korte korbe korechi kore krbo krte pabo paba pawa paoa jabe jbe jay kinbo kinte kena eta eita etar etir oita ota otar ei oi konta konti kon kar kobe kokhon ekta akta ektu sosta shosta kom beshi besi ferot somporke shomporke bistarito bistarit janao janan jante janben pathao pathaben shathe sathe theke porjonto arekta onno onnano gulo gula ta ti er r';
+const BANGLISH = 'ami amar amake amk amr apni apnar tumi tomar lagbe lgbe lagto chai chaii chaichi dekhan dekhao dekhaw dekhi dekhte dekhaben koto kto koy koyta taka takar tk moddhe modde vitore bhitore niche upore bhalo bhlo valo vlo kichu kisu ache ase asey ace nai nei naki kothay kothai kivabe kibhabe kemne kmne kemon kmon keno dam daam damer jonno jnno jonne hobe hbe hoy hoyeche den din dao daw dewa diben dibo bolo bolen bolun blen blun koro korun korbo korte korbe korechi kore krbo krte pabo paba pawa paoa jabe jbe jay kinbo kinte kena eta eita etar etir oita ota otar ei oi konta konti kon kar kobe kokhon ekta akta ektu sosta shosta kom beshi besi ferot somporke shomporke bistarito bistarit janao janan jante janben pathao pathaben shathe sathe theke porjonto arekta onno onnano gulo gula ta ti er r dhakho dhakhao dhekhao dhekho onno aro arro arekta chara notun natun shuru suru muche mucho khuje khujo';
 const BANGLISH_WORDS = new Set(BANGLISH.split(' ').filter(w => !['taka', 'tk', 'er', 'r', 'ta', 'ti', 'din', 'den', 'ace', 'kar', 'ase'].includes(w)));
 const ENGLISH = /\b(what|who|why|how|when|where|which|is|are|was|do|does|can|could|would|should|the|an|of|for|with|my|me|you|i|show|find|give|tell|please|want|need|under|price|write|translate|compare|recommend|explain)\b/i;
 
@@ -175,4 +175,18 @@ function calculate(text) {
   return null;
 }
 
-module.exports = { normalizeDigits, detectLanguage, parseBudget, analyzeQuery, evaluate, calculate, hasTerm, CATALOG_WORDS };
+/** "clear this chat", "chat clear koro", "নতুন করে শুরু করো": a command for the chat itself, never a product. */
+const CLEAR_CHAT = [
+  /^(?:please |pls )?(?:clear|reset|delete|erase|remove)(?: (?:this|the|all|my|entire|whole))*(?: (?:chat|chats|conversation|history|messages?))+(?: please| pls)?$/,
+  /^(?:please )?(?:clear|reset)(?: all)?$/,
+  /^(?:(?:ei|sob|shob|puro|amar) )*(?:chat|message|messages|msg|history|conversation)(?: (?:gula|gulo|ta|history))? (?:clear|delete|reset|remove|muche|mucho|muchhe)(?: (?:koro|kor|korun|koren|kore|dao|daw|den|din|felo|felun))*$/,
+  /^(?:notun|natun|notone) (?:kore|vabe|bhabe) (?:shuru|suru) (?:koro|kori|korun|korbo|korte chai)$/,
+  /^(?:start over|new chat|start a new chat|restart chat)$/,
+  /^(?:(?:এই|সব|পুরো|আমার) )*(?:চ্যাট|মেসেজ|বার্তা|কথোপকথন|হিস্ট্রি)(?:টা|টি|গুলো|গুলা)? (?:পরিষ্কার|ক্লি.{1,2}ার|ডিলিট|রিসেট|মুছে)(?: (?:করো|করুন|কর|করে|দাও|দিন|ফেলো|ফেলুন))*$/,
+  /^(?:(?:সব|পুরো) )?(?:চ্যাট|মেসেজ|বার্তা)(?:গুলো)? (?:মুছো|মুছুন)$/,
+  /^নতুন (?:করে|ভাবে) শুরু (?:করো|করুন|করি|করতে চাই)$/,
+];
+
+const isClearCommand = text => { const s = text.toLowerCase().replace(/[।.!?,]+/g, ' ').replace(/\s+/g, ' ').trim(); return CLEAR_CHAT.some(re => re.test(s)); };
+
+module.exports = { isClearCommand, normalizeDigits, detectLanguage, parseBudget, analyzeQuery, evaluate, calculate, hasTerm, CATALOG_WORDS };

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, Download, ThumbsDown, ThumbsUp, ImagePlus, Maximize2, Mic, Minus, RotateCcw, Send, Square, Trash2, Volume2, VolumeX, X, Pause, Play } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { isClearCommand } from "./commands";
 import { listen, pauseSpeaking, resumeSpeaking, speakText, stopSpeaking } from "./voice";
 
 interface Product {
@@ -161,6 +162,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
       const data = await res.json().catch(() => ({}));
       if (turn !== generation.current) return;
       if (!res.ok || typeof data.reply !== "string") throw new Error(data.message || "");
+      if (data.action === "clear") return clear();
       const answer: Message = { role: "assistant", content: data.reply, products: data.products, comparison: data.comparison, provider: data.provider, private: data.private, lang: data.lang, links: data.links, suggestions: data.suggestions };
       setSaved(s => {
         const list = [...s.messages];
@@ -193,7 +195,10 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
   };
   const submit = (text = input) => {
     const message = text.trim();
-    if (!message || busy) return;
+    if (!message) return;
+    // A command for the chat works even while a reply is still on its way.
+    if (isClearCommand(message)) return clear();
+    if (busy) return;
     setInput("");
     send({ message }, message);
   };
@@ -446,7 +451,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
             </button>
             <input value={input} onChange={e => setInput(e.target.value)} maxLength={2000} dir="auto" aria-label={t("Your message", "আপনার বার্তা")} placeholder={t("What are you looking for?", "কী খুঁজছেন?")}
               className="min-w-0 flex-1 rounded-full border border-input bg-background px-3 py-2 text-base outline-none focus:border-[#5D0096] sm:text-[13px]" />
-            <button type="submit" disabled={busy || !input.trim()} aria-label={t("Send", "পাঠান")} className="rounded-full bg-[#5D0096] p-2.5 text-white disabled:opacity-40"><Send className="h-4 w-4" /></button>
+            <button type="submit" disabled={!input.trim() || (busy && !isClearCommand(input))} aria-label={t("Send", "পাঠান")} className="rounded-full bg-[#5D0096] p-2.5 text-white disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>
         </>
       )}

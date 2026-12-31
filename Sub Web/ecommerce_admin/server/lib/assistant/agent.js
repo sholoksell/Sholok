@@ -1,5 +1,5 @@
 /** One turn of Sholok Suggestion: cheap deterministic answers first, AI with read-only tools otherwise. */
-const { detectLanguage, analyzeQuery, calculate, normalizeDigits } = require('./nlu');
+const { detectLanguage, analyzeQuery, calculate, normalizeDigits, isClearCommand } = require('./nlu');
 const K = require('./knowledge');
 const { productTurn, chips } = require('./products');
 
@@ -58,6 +58,17 @@ function noMatchReply(lang, budget, discountOnly) {
 /** Questions that point back at the uploaded photo. */
 const ABOUT_IMAGE = /ছবি|\b(photo|picture|image)\b|\bthis\b|\bit\b|\bthat\b|এই|এটা|এটি|এটার|এটির|ওটা|\b(eta|eita|etar|chobi)\b/i;
 const ELSEWHERE = /other (web)?sites?|another (web)?site|elsewhere|outside sholok|daraz|amazon|(অন্য|অন্যান্য) (ওয়েবসাইট|সাইট)[\u0980-\u09FF]*|দারাজ[\u0980-\u09FF]*|বাইরে|onno (website|site)/i;
+/** "onno product dhakho", "eta chara aro ki ase?", "আরেকটা দেখাও": different products, same need. */
+const MORE = [
+  /\b(onno|onnano|aro|arro|arekta|arek ?ta|another|other|more|different)\b.*(\b(products?|ponno|items?|jinish|ekta|akta|kichu|ones?|options?|show)\b|\b(dekh|dhek|dhakh)\w*|\b(ache|ase|asey)\b)/i,
+  /\bshow\b.*\b(another|other|more|different)\b/i,
+  /^\s*(more|next|aro|arekta|onno)\s*(please)?[\s?!.]*$/i,
+  /\b(eta|eita|ei ?ta|this) (chara|sara|bade)\b/i,
+  /(আরেকটা|আরেকটি|আরও|আরো|অন্য|অন্যান্য)\s*(কিছু\s*|একটা\s*|একটি\s*)?(পণ্য|প্রোডাক্ট|একটা|একটি|কিছু|দেখা)|(এটা|এটি) ছাড়া/,
+];
+const NOT_MORE = /size|colou?r|সাইজ|রং(?!পুর)|cheaper|kom ?dam|কম দাম|detail|বিস্তারিত/i;
+const PHOTO_SEARCH = /(\b(chobi|photo|image|picture)\b|ছবি).{0,25}(khuj|khoj|search|find|খুঁজ|সার্চ)|search by (photo|image)/i;
+
 const BUYING = /price|buy|show|find|stock|recommend|দাম|কিনব|কিনতে|আছে|চাই|লাগবে|দেখাও|দেখান|dekha|lagbe|chai|ache/i;
 const TARGETS = { bangla: 'bn', bengali: 'bn', english: 'en', hindi: 'hi', arabic: 'ar', বাংলা: 'bn', বাংলায়: 'bn', ইংরেজি: 'en', ইংরেজিতে: 'en', হিন্দি: 'hi', আরবি: 'ar' };
 
@@ -157,9 +168,9 @@ function createAgent({ db, catalog, providers, visual, web }) {
     return { level: !shown.length ? null : exact.length ? 'same' : 'similar', products: shown };
   }
 
-  const availability = (lang, level) => (level === 'same' ? say(lang, 'This photo matches the Sholok product below.', 'ছবিটি নিচের Sholok পণ্যের সাথে মিলে গেছে।')
+  const availability = (lang, level) => (level === 'same' ? say(lang, 'This photo matches the Sholok product below. Ask me its price or details.', 'ছবিটি নিচের Sholok পণ্যের ছবির সাথে মিলেছে। দাম বা বিস্তারিত জানতে জিজ্ঞেস করুন।')
     : level === 'similar' ? say(lang, 'The exact item is not in Sholok. These look similar in colour and design.', 'হুবহু পণ্যটি Sholok-এ নেই। রং ও ডিজাইনে কাছাকাছি পণ্যগুলো দেখুন।')
-      : say(lang, 'This exact product is not currently available in Sholok.', 'হুবহু এই পণ্যটি এই মুহূর্তে Sholok-এ নেই।'));
+      : say(lang, 'I found no matching product photo at Sholok. Type the product name or type, or send another clear photo.', 'এই ছবির সাথে মেলে এমন কোনো পণ্য Sholok-এ পাইনি। পণ্যটির নাম বা ধরন লিখুন, অথবা আরেকটি পরিষ্কার ছবি দিন।'));
 
   async function fromImage({ image, message, lang, budget }) {
     let match;
@@ -182,9 +193,34 @@ function createAgent({ db, catalog, providers, visual, web }) {
     }
     if (!match) return { reply: say(lang, 'I could not read that photo. Please send a clear JPG, PNG or WebP picture.', 'ছবিটি পড়া যাচ্ছে না। পরিষ্কার JPG, PNG বা WebP ছবি দিন।'), type: 'unavailable' };
     return {
-      reply: `${availability(lang, match.level)}\n${say(lang, 'I cannot describe what is in a photo yet; that needs the AI model, which is not switched on. Tell me the product name and I can look it up.', 'ছবিতে কী আছে তা এখনো বুঝিয়ে বলতে পারছি না; এর জন্য যে AI মডেল লাগে তা এখনো চালু হয়নি। পণ্যটির নাম লিখলে খুঁজে দিতে পারি।')}`,
+      reply: availability(lang, match.level),
       products: match.products,
+      ...(match.level ? {} : { noMatch: true, suggestions: say(lang, ['Show me all products'], ['সব পণ্য দেখান']) }),
     };
+  }
+
+  /** Different products for the same need, leaving out what has already been shown. */
+  async function more({ message, lang, budget, prefs, a, nextPrefs }) {
+    const shown = [...new Set([...(prefs.shown || []), ...(prefs.seen || [])])];
+    const current = prefs.focus || (prefs.seen || [])[0];
+    const listed = say(lang, 'Here are other products. Prices and stock are live.', 'অন্য পণ্যগুলো দেখুন। দাম ও স্টক এই মুহূর্তের।');
+    const limits = { maxPrice: budget.max, minPrice: budget.min };
+    // "other bags" names a new type: search that. Otherwise continue the earlier search.
+    const named = a.nouns.length && a.nouns.join(' ') !== prefs.topic;
+    const query = named ? a.nouns.join(' ') : prefs.query;
+    nextPrefs.topic = named ? a.nouns.join(' ') : prefs.topic;
+    if (query) {
+      const r = await catalog.search({ query, ...limits, exclude: shown });
+      if (r.products.length) return { reply: listed, products: r.products, ...(named ? { query } : {}) };
+    }
+    if (current && !named) {
+      const others = await catalog.similar(current, { exclude: shown, limit: 6 });
+      if (others.length) return { reply: listed, products: others };
+    }
+    if (query || current) {
+      return { reply: say(lang, 'You have seen all the matching products I have. Tell me another type or budget.', 'এই ধরনের যত পণ্য আছে সব দেখানো হয়েছে। অন্য কোনো ধরন বা বাজেট বলুন।'), suggestions: say(lang, ['Show me all products'], ['সব পণ্য দেখান']) };
+    }
+    return { reply: say(lang, 'What kind of product should I show? For example: lawn, three piece.', 'কী ধরনের পণ্য দেখাব? যেমন: লন, থ্রি পিস।'), suggestions: say(lang, ['Show me all products'], ['সব পণ্য দেখান']) };
   }
 
   return async function handle({ message = '', history = [], lang: chosen = 'auto', prefs = {}, image = null, contextImage = null, compareIds = null }) {
@@ -193,13 +229,19 @@ function createAgent({ db, catalog, providers, visual, web }) {
     // A new budget replaces the old one; otherwise the earlier one still applies.
     const fresh = a.budget.max || a.budget.min;
     const budget = fresh ? a.budget : { max: Number(prefs.budgetMax) || undefined, min: Number(prefs.budgetMin) || undefined };
+    if (!image && isClearCommand(message)) return { reply: say(lang, 'Chat cleared.', 'চ্যাট পরিষ্কার করা হয়েছে।'), action: 'clear', products: [], comparison: null, suggestions: [], lang, prefs: {} };
     const seen = prefs.seen || [];
+    const shown = prefs.shown || [];
     const viewed = prefs.viewed || [];
-    const nextPrefs = { budgetMax: budget.max, budgetMin: budget.min, topic: a.nouns.join(' ') || a.words.join(' ') || prefs.topic || '', lang, seen, viewed, focus: prefs.focus };
+    const nextPrefs = { budgetMax: budget.max, budgetMin: budget.min, topic: a.nouns.join(' ') || a.words.join(' ') || prefs.topic || '', lang, seen, viewed, focus: prefs.focus, query: prefs.query || '', shown };
     // What is on screen now is what "this", "the second one" and "details" will mean next time.
     const done = (r, extra = {}) => {
-      const { focus, noMatch, seen: context, ...reply } = r;
+      const { focus, noMatch, seen: context, query, ...reply } = r;
       const products = reply.products || [];
+      const ids = products.map(p => p.id);
+      // A new search starts a new "already shown" list; anything else adds to it.
+      if (query !== undefined) Object.assign(nextPrefs, { query, shown: ids });
+      else if (ids.length) nextPrefs.shown = [...new Set([...shown, ...ids])].slice(-60);
       if (noMatch) Object.assign(nextPrefs, { seen: [], focus: undefined });
       else if (context) Object.assign(nextPrefs, { seen: context, focus: undefined });
       else if (focus) Object.assign(nextPrefs, { focus, seen: seen.includes(focus) ? seen : [focus] });
@@ -253,6 +295,10 @@ function createAgent({ db, catalog, providers, visual, web }) {
       return done(list.length ? { reply: say(lang, 'Products you opened from this chat:', 'এই চ্যাট থেকে যে পণ্যগুলো খুলেছিলেন:'), products: list }
         : { reply: say(lang, 'You have not opened any product from this chat yet.', 'এই চ্যাট থেকে এখনো কোনো পণ্য খোলেননি।') });
     }
+    if (!elsewhere && PHOTO_SEARCH.test(message)) {
+      return done({ reply: say(lang, 'Tap the picture button below and choose a photo. I will match it with Sholok product photos.', 'নিচের ছবির বাটনে চাপ দিয়ে ছবি দিন। Sholok-এর পণ্যের ছবির সাথে মিলিয়ে দেখব।') });
+    }
+    if (!elsewhere && !NOT_MORE.test(message) && MORE.some(re => re.test(message))) return done(await more({ message, lang, budget, prefs, a, nextPrefs }));
     if (!elsewhere) {
       const turn = await productTurn({ message, lang, catalog, contextIds: seen, focus: prefs.focus, budget, hasPhoto: !!contextImage });
       // With the AI switched on, a free question about a shown product goes to it, with the record as data.
@@ -287,7 +333,7 @@ function createAgent({ db, catalog, providers, visual, web }) {
         : { reply: say(lang, 'Which product should I search for? Please type its name.', 'কোন পণ্যটি খুঁজব? নামটা লিখুন।') });
     }
     if (contextImage && ABOUT_IMAGE.test(message) && !BUYING.test(message.replace(/এই|এটা/g, ''))) {
-      return done({ reply: say(lang, 'I cannot explain what is in the photo yet; that needs the AI model, which is not switched on. Type the product name and I will search Sholok and other websites.', 'ছবিতে কী আছে তা এখনো বুঝিয়ে বলতে পারছি না; এর জন্য যে AI মডেল লাগে তা এখনো চালু হয়নি। পণ্যটির নাম লিখলে Sholok ও অন্য ওয়েবসাইটে খুঁজে দেব।'), type: 'unavailable' });
+      return done({ reply: say(lang, 'I can match a photo with Sholok products, but I cannot describe it. Type the product name and I will look it up.', 'ছবিটি Sholok-এর পণ্যের সাথে মিলিয়ে দেখতে পারি, তবে ছবির বর্ণনা দিতে পারি না। পণ্যটির নাম লিখলে খুঁজে দেব।'), type: 'unavailable' });
     }
 
     // No AI available: still answer what can be answered exactly.
@@ -318,15 +364,21 @@ function createAgent({ db, catalog, providers, visual, web }) {
       // "show Samsung" after "a phone under 20000" keeps both the topic and the budget.
       const carry = !a.nouns.length && prefs.topic && a.words.length && a.words.length <= 2 && !a.discountOnly;
       const r = await catalog.search({ query: carry ? `${prefs.topic} ${message}` : message, maxPrice: budget.max, minPrice: budget.min, ...(carry ? { brand: a.words[0] } : {}) });
-      if (r.products.length) return done({ reply: productReply(lang, r.total, r.products, budget), products: r.products });
+      if (r.products.length) return done({ reply: productReply(lang, r.total, r.products, budget), products: r.products, query: carry ? `${prefs.topic} ${message}` : message });
       if (shopping || followUp) {
-        const q = linkQuery(a.nouns.join(' ') || a.words.join(' ') || message);
+        // Links elsewhere only for a real product type; unknown words get an offer, not a search of the sentence.
+        const q = linkQuery(a.nouns.join(' '));
+        if (!a.nouns.length && !a.discountOnly && !budget.max) {
+          const word = a.words.join(' ');
+          if (!word) return done({ reply: say(lang, 'Which product are you looking for? Tell me its name or type.', 'কোন পণ্য খুঁজছেন? নাম বা ধরনটা লিখুন।'), suggestions: say(lang, ['Show me all products'], ['সব পণ্য দেখান']) });
+          return done({ noMatch: true, reply: say(lang, `I found nothing called "${word}" at Sholok.`, `Sholok-এ "${word}" নামে কিছু পাইনি।`), suggestions: say(lang, ['Show on other websites', 'Show me all products'], ['অন্য ওয়েবসাইটে দেখাও', 'সব পণ্য দেখান']) });
+        }
         return done({ noMatch: true, reply: noMatchReply(lang, budget, a.discountOnly), links: web && q && !a.discountOnly ? web.shoppingLinks(q) : [] });
       }
     }
     return done({
-      reply: say(lang, 'I cannot answer this one yet: the AI model for open questions is not switched on. I can look up topics, translate, search products, calculate and check delivery or orders.',
-        'এই প্রশ্নের উত্তর এখনো দিতে পারছি না: খোলা প্রশ্নের AI মডেল চালু হয়নি। তবে কোনো বিষয় খুঁজে দেওয়া, অনুবাদ, পণ্য খোঁজা, হিসাব, ডেলিভারি ও অর্ডার জানাতে পারি।'),
+      reply: say(lang, 'I could not answer that one. I can find products, show details and prices, look up topics, translate, calculate and check delivery or orders.',
+        'এই প্রশ্নের উত্তর দিতে পারলাম না। পণ্য খোঁজা, বিস্তারিত ও দাম জানানো, কোনো বিষয় খুঁজে দেওয়া, অনুবাদ, হিসাব, ডেলিভারি ও অর্ডার জানাতে পারি।'),
       type: 'unavailable',
     });
   };

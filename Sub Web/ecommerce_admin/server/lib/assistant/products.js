@@ -5,6 +5,7 @@ const say = (lang, en, bn) => (lang === 'bn' ? bn : en);
 const money = n => `৳${Number(n).toLocaleString('en-US')}`;
 
 const INTENTS = [
+  ['quality', /(\b(eta|eita|etar|ei|it|this)\b|এটা|এটি|এটার).*(\b(valo|vlo|bhalo|kemon|kmn|good|quality)\b|ভালো|কেমন|মান)|quality (kemon|kmn)|মান কেমন|^(kemon|কেমন)\s*\??$/i],
   ['compare', /compare|তুলনা|tulona|পার্থক্য|parthokko|difference/i],
   ['similar', /similar|alternative|like this|cheaper|best value|একই রকম|এরকম|এই ধরনের|erokom|ek ?rokom|বিকল্প|কম দামে|kom dame|সেরা|\bsera\b/i],
   ['warranty', /warranty|guarantee|ওয়ারেন্টি|গ্যারান্টি/i],
@@ -41,7 +42,7 @@ function pick(message, products, focus) {
 }
 
 const chips = (lang, kind) => (kind === 'list'
-  ? say(lang, ['Details of the 1st', 'Compare them', 'Cheaper options'], ['১ নম্বরটার বিস্তারিত', 'এগুলো তুলনা করো', 'কম দামে দেখাও'])
+  ? say(lang, ['Details of the 1st', 'Compare them', 'Show more products'], ['১ নম্বরটার বিস্তারিত', 'এগুলো তুলনা করো', 'আরও পণ্য দেখাও'])
   : say(lang, ['What is the price?', 'Is it in stock?', 'Similar products', 'Show on other websites'], ['দাম কত?', 'স্টকে আছে?', 'একই রকম পণ্য দেখাও', 'অন্য ওয়েবসাইটে দেখাও']));
 
 const priceLine = (lang, p) => (p.discountPercent
@@ -91,6 +92,12 @@ function answer(intent, lang, p) {
     return p.reviewCount
       ? `${name}: ${p.rating} / 5 (${p.reviewCount})\n${p.reviews.map(r => `• ${r}`).join('\n')}`.trim()
       : say(lang, `${name} has no customer reviews yet, so I cannot say how buyers found it.`, `${name}-এর এখনো কোনো ক্রেতার রিভিউ নেই, তাই ক্রেতারা কেমন পেয়েছেন বলতে পারছি না।`);
+  }
+  if (intent === 'quality') {
+    const lines = (lang === 'bn' && p.detailsBn.length ? p.detailsBn : p.details).map(l => `• ${l}`);
+    const reviews = p.reviewCount ? say(lang, `Buyers rate it ${p.rating} / 5 (${p.reviewCount}).`, `ক্রেতাদের রেটিং ${p.rating} / 5 (${p.reviewCount})।`)
+      : say(lang, 'There are no customer reviews yet, so I cannot say how good it is.', 'এখনো কোনো ক্রেতার রিভিউ নেই, তাই মান কেমন তা নিশ্চিত করে বলতে পারছি না।');
+    return [name, reviews, lines.length ? say(lang, 'What the product record says:', 'পণ্যের বিবরণে যা আছে:') : '', ...lines, priceLine(lang, p)].filter(Boolean).join('\n');
   }
   return details(lang, p);
 }
