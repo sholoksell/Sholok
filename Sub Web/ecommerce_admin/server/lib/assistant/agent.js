@@ -53,7 +53,7 @@ function noMatchReply(lang, budget, discountOnly) {
 }
 
 /** Questions that point back at the uploaded photo. */
-const ABOUT_IMAGE = /ছবি|photo|picture|image|\bthis\b|\bit\b|\bthat\b|এই|এটা|এটি|এটার|এটির|ওটা|\b(eta|eita|etar|chobi)\b/i;
+const ABOUT_IMAGE = /ছবি|\b(photo|picture|image)\b|\bthis\b|\bit\b|\bthat\b|এই|এটা|এটি|এটার|এটির|ওটা|\b(eta|eita|etar|chobi)\b/i;
 const ELSEWHERE = /other (web)?sites?|another (web)?site|elsewhere|outside sholok|daraz|amazon|(অন্য|অন্যান্য) (ওয়েবসাইট|সাইট)[\u0980-\u09FF]*|দারাজ[\u0980-\u09FF]*|বাইরে|onno (website|site)/i;
 const BUYING = /price|buy|show|find|stock|recommend|দাম|কিনব|কিনতে|আছে|চাই|লাগবে|দেখাও|দেখান|dekha|lagbe|chai|ache/i;
 const TARGETS = { bangla: 'bn', bengali: 'bn', english: 'en', hindi: 'hi', arabic: 'ar', বাংলা: 'bn', বাংলায়: 'bn', ইংরেজি: 'en', ইংরেজিতে: 'en', হিন্দি: 'hi', আরবি: 'ar' };

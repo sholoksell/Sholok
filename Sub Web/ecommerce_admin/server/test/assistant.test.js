@@ -198,6 +198,8 @@ test('universal assistant: knowledge, translation, other sites, photo follow-up'
   const about = await offline({ message: 'এই প্রোডাক্ট সম্পর্কে বিস্তারিত বলো', contextImage: 'data:image/jpeg;base64,AAAA' });
   assert.equal(about.products.length, 0);
   assert.doesNotMatch(about.reply, /Women|Currently available/);
+  const afterPhoto = await offline({ message: 'What is photosynthesis?', contextImage: 'data:image/jpeg;base64,AAAA' });
+  assert.match(afterPhoto.reply, /Plants make food/);
   const none = await offline({ message: 'show me a laptop' });
   assert.doesNotMatch(none.reply, /Currently available/);
 
