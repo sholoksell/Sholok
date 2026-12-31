@@ -18,8 +18,8 @@ export async function fetchNews({ category, page = 1, limit = 10 } = {}) {
   return get(`/news?${params}`);
 }
 
-export async function fetchArticle(slug) {
-  return get(`/article/${encodeURIComponent(slug)}`);
+export async function fetchArticle(slug, lang) {
+  return get(`/article/${encodeURIComponent(slug)}${lang === 'bn' ? '?lang=bn' : ''}`);
 }
 
 export async function fetchSearch(q, page = 1, limit = 10) {

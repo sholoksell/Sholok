@@ -23,6 +23,7 @@ export interface NewsArticle {
   is_breaking: number;
   category_name: string;
   category_slug: string;
+  category_name_bn?: string | null;
   author_name: string;
   source_name?: string | null;
   source_url?: string | null;
@@ -43,10 +44,11 @@ async function apiFetch<T>(path: string): Promise<T> {
 export const newsService = {
   getCategories: () => apiFetch<NewsCategory[]>('/categories'),
 
-  getNews: (params: { category?: string; page?: number; limit?: number } = {}) => {
-    const { category, page = 1, limit = 12 } = params;
+  getNews: (params: { category?: string; page?: number; limit?: number; lang?: 'bn' | 'en' } = {}) => {
+    const { category, page = 1, limit = 12, lang } = params;
     const sp = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (category) sp.set('category', category);
+    if (lang) sp.set('lang', lang);
     return apiFetch<NewsPageResult>(`/news?${sp}`);
   },
 
@@ -62,7 +64,7 @@ export const newsService = {
     return `/news/news-uploads/${featured_image}`;
   },
 
-  articleUrl: (slug: string) => `/news/article/${slug}`,
+  articleUrl: (slug: string, lang?: 'bn' | 'en') => `/news/article/${slug}${lang ? `?lang=${lang}` : ''}`,
 };
 
 // Category accent color map (supplement API's color field)

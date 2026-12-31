@@ -1,6 +1,7 @@
 // Public API — no auth required, returns only published, non-political articles
 const router = require('express').Router();
 const pool = require('../db');
+const { addBangla } = require('../lib/bnText');
 
 // Older seeded articles store a bare file name ("news_1_wiki.jpg"); expose a working URL for every image.
 const absOrRooted = /^(https?:)?\/\/|^\/|^data:|^blob:/i;
@@ -19,7 +20,7 @@ router.use((req, res, next) => { const j = res.json.bind(res); res.json = (d) =>
 const BASE_FIELDS = `
   a.id, a.title_en, a.title_bn, a.slug, a.summary_en, a.summary_bn,
   a.featured_image, a.view_count, a.publish_at, a.created_at, a.is_featured, a.is_breaking,
-  c.name_en as category_name, c.slug as category_slug,
+  c.name_en as category_name, c.name_bn as category_name_bn, c.slug as category_slug,
   au.name as author_name`;
 
 const POLITICAL_FILTER = `(a.is_political IS NULL OR a.is_political=0)`;
@@ -41,6 +42,7 @@ router.get('/news', async (req, res) => {
       ORDER BY a.publish_at DESC LIMIT ? OFFSET ?`, [...params, parseInt(limit), offset]);
     const [[{ total }]] = await pool.query(
       `SELECT COUNT(*) as total FROM news_articles a LEFT JOIN news_categories c ON a.category_id=c.id ${whereStr}`, params);
+    if (req.query.lang === 'bn') await addBangla(rows);
     res.json({ articles: rows, total, page: parseInt(page) });
   } catch (e) { res.status(500).json({ message: e.message }); }
 });
@@ -105,7 +107,7 @@ router.get('/latest', async (req, res) => {
 router.get('/article/:slug', async (req, res) => {
   try {
     const [[article]] = await pool.query(`
-      SELECT a.*, c.name_en as category_name, c.slug as category_slug,
+      SELECT a.*, c.name_en as category_name, c.name_bn as category_name_bn, c.slug as category_slug,
              au.name as author_name, au.bio as author_bio, au.avatar as author_avatar,
              au.designation as author_designation,
              s.name as source_name, s.url as source_home_url
@@ -126,6 +128,7 @@ router.get('/article/:slug', async (req, res) => {
       LEFT JOIN news_authors au ON a.author_id=au.id
       WHERE a.status='published' AND a.category_id=? AND a.id<>? AND a.publish_at<=NOW() AND ${POLITICAL_FILTER}
       ORDER BY a.publish_at DESC LIMIT 4`, [article.category_id, article.id]);
+    if (req.query.lang === 'bn') await addBangla([article, ...related]);
     res.json({ article, tags, related });
   } catch (e) { res.status(500).json({ message: e.message }); }
 });

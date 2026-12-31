@@ -104,7 +104,7 @@ function SideItemSkeleton() {
 function FeaturedArticle({ article, language }: { article: NewsArticle; language: string }) {
   const title   = (language === "BN" ? article.title_bn : article.title_en) || article.title_en || article.title_bn;
   const summary = (language === "BN" ? article.summary_bn : article.summary_en) || article.summary_en || article.summary_bn;
-  const href    = newsService.articleUrl(article.slug);
+  const href    = newsService.articleUrl(article.slug, language === "BN" ? "bn" : "en");
   const catColor = getCategoryColor(article.category_slug);
   const time    = safeTime(article.publish_at, language);
 
@@ -125,7 +125,7 @@ function FeaturedArticle({ article, language }: { article: NewsArticle; language
         className="inline-block text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded mb-2"
         style={{ color: catColor, backgroundColor: catColor + "15" }}
       >
-        {article.category_name}
+        {(language === "BN" && article.category_name_bn) || article.category_name}
       </span>
 
       {/* Title */}
@@ -163,7 +163,7 @@ function FeaturedArticle({ article, language }: { article: NewsArticle; language
 function SideNewsItem({ article, language }: { article: NewsArticle; language: string }) {
   const title = (language === "BN" ? article.title_bn : article.title_en) || article.title_en || article.title_bn;
   const summary = (language === "BN" ? article.summary_bn : article.summary_en) || article.summary_en || article.summary_bn;
-  const href  = newsService.articleUrl(article.slug);
+  const href  = newsService.articleUrl(article.slug, language === "BN" ? "bn" : "en");
   const time  = safeTime(article.publish_at, language);
 
   return (
@@ -188,7 +188,7 @@ function SideNewsItem({ article, language }: { article: NewsArticle; language: s
         </h4>
         {summary && <p className="text-xs text-muted-foreground line-clamp-1 mb-1">{summary}</p>}
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="truncate font-semibold" style={{ color: getCategoryColor(article.category_slug) }}>{article.category_name}</span>
+          <span className="truncate font-semibold" style={{ color: getCategoryColor(article.category_slug) }}>{(language === "BN" && article.category_name_bn) || article.category_name}</span>
           <span className="flex-shrink-0">·</span>
           <time dateTime={article.publish_at} className="flex-shrink-0">{safeDate(article.publish_at, language)}</time>
         </div>
@@ -265,7 +265,7 @@ const NewsStand = () => {
     let current = true;
     setLoading(true);
     setError(false);
-    newsService.getNews({ category: activeCategory || undefined, page: 1, limit: 5 })
+    newsService.getNews({ category: activeCategory || undefined, page: 1, limit: 5, lang: bn ? "bn" : "en" })
       .then(data => {
         if (!current) return;
         setArticles(data.articles);
@@ -273,7 +273,7 @@ const NewsStand = () => {
       .catch(() => { if (current) setError(true); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [activeCategory, attempt]);
+  }, [activeCategory, attempt, bn]);
 
   const handleCategory = useCallback((slug: string) => {
     setActive(slug);
@@ -291,11 +291,11 @@ const NewsStand = () => {
         <div className="flex items-end justify-between gap-3 mb-4">
           <div className="min-w-0">
             <h2 className="text-xl sm:text-2xl font-bold text-foreground leading-tight">
-              {bn ? "সর্বশেষ খবর ও আপডেট" : "Latest News & Updates"}
+              {bn ? "সর্বশেষ সংবাদ ও গুরুত্বপূর্ণ আপডেট" : "Latest News & Updates"}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
               {bn
-                ? "জাতীয়, আন্তর্জাতিক, ব্যবসা, প্রযুক্তি ও গুরুত্বপূর্ণ সব খবর। বিস্তারিত প্রতিবেদন আর ব্রেকিং আপডেট পড়ুন।"
+                ? "দেশ-বিদেশের সর্বশেষ খবর, জাতীয় ও আন্তর্জাতিক সংবাদ, ব্যবসা, প্রযুক্তি এবং গুরুত্বপূর্ণ ঘটনাবলির বিস্তারিত জানতে পড়ুন শোলকের নির্ভরযোগ্য সংবাদ প্রতিবেদন।"
                 : "Stay informed with the latest national, international, business, technology and important developments. Explore detailed reports, breaking updates and stories that matter."}
             </p>
           </div>

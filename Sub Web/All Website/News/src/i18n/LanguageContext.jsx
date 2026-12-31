@@ -9,6 +9,8 @@ const LanguageContext = createContext();
 export function LanguageProvider({ children }) {
   const [lang, setLang] = useState(() => {
     if (typeof window !== 'undefined') {
+      const asked = new URLSearchParams(window.location.search).get('lang');
+      if (asked === 'bn' || asked === 'en') localStorage.setItem('sholok-lang', asked);
       return localStorage.getItem('sholok-lang') || 'bn';
     }
     return 'bn';

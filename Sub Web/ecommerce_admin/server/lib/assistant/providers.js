@@ -21,7 +21,7 @@ const PROVIDERS = {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-function createProviders({ env = process.env, fetchImpl = fetch, usageFile = null, now = Date.now, timeoutMs = 15000 } = {}) {
+function createProviders({ env = process.env, fetchImpl = fetch, usageFile = null, now = Date.now, timeoutMs = 30000 } = {}) {
   let usage = { day: today(), count: {}, failed: {} };
   try { if (usageFile) usage = { ...usage, ...JSON.parse(fs.readFileSync(usageFile, 'utf8')) }; } catch { /* first run */ }
   const coolUntil = {};

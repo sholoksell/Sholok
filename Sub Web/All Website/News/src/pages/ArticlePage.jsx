@@ -61,8 +61,8 @@ export default function ArticlePage() {
   useEffect(() => {
     setLoading(true);
     window.scrollTo(0, 0);
-    fetchArticle(slug).then(r => setData(r)).catch(() => setData(null)).finally(() => setLoading(false));
-  }, [slug]);
+    fetchArticle(slug, lang).then(r => setData(r)).catch(() => setData(null)).finally(() => setLoading(false));
+  }, [slug, lang]);
 
   if (loading) return (
     <>
@@ -113,7 +113,7 @@ export default function ArticlePage() {
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
           {article.category_slug && (
             <>
-              <Link to={`/category/${article.category_slug}`} className="hover:text-primary-800 dark:hover:text-primary-400 transition-colors">{article.category_name}</Link>
+              <Link to={`/category/${article.category_slug}`} className="hover:text-primary-800 dark:hover:text-primary-400 transition-colors">{(isBn && article.category_name_bn) || article.category_name}</Link>
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
             </>
           )}
@@ -128,7 +128,7 @@ export default function ArticlePage() {
               {article.is_breaking ? (
                 <span className="badge-breaking">{t('sections.breakingNews')}</span>
               ) : (
-                <span className="badge-category">{article.category_name}</span>
+                <span className="badge-category">{(isBn && article.category_name_bn) || article.category_name}</span>
               )}
               {!!article.is_featured && !article.is_breaking && (
                 <span className="badge-category">{t('sections.featured')}</span>
@@ -145,6 +145,10 @@ export default function ArticlePage() {
               <p className={`text-lg text-gray-600 dark:text-gray-400 leading-relaxed mb-5 border-l-4 border-primary-800 pl-4 ${isBn ? 'font-bangla' : ''}`}>
                 {summary}
               </p>
+            )}
+
+            {isBn && article.machine_translated && (
+              <p className="font-bangla text-xs text-gray-400 mb-4">শিরোনাম ও সারাংশ ইংরেজি থেকে স্বয়ংক্রিয়ভাবে অনুবাদ করা।</p>
             )}
 
             {/* Meta bar */}

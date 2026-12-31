@@ -179,6 +179,34 @@ test('photo search: same photo, look-alike threshold, unreadable file', async ()
   assert.equal((await broken({ image: 'data:image/jpeg;base64,AAAA' })).type, 'unavailable');
 });
 
+test('universal assistant: knowledge, translation, other sites, photo follow-up', async () => {
+  const web = {
+    wikipedia: async () => ({ title: 'Photosynthesis', extract: 'Plants make food from light.', url: 'https://en.wikipedia.org/wiki/Photosynthesis' }),
+    translate: async (text, to) => `${to}:${text}`,
+    shoppingLinks: q => [{ title: q, url: `https://example.test/?q=${q}` }],
+  };
+  const offline = createAgent({ db, catalog, providers: noAI, web });
+  const fact = await offline({ message: 'What is photosynthesis?' });
+  assert.match(fact.reply, /Plants make food/);
+  assert.equal(fact.links[0].url, 'https://en.wikipedia.org/wiki/Photosynthesis');
+  assert.equal((await offline({ message: 'translate to Bangla: good morning' })).reply, 'bn:good morning');
+  assert.equal((await offline({ message: 'show this phone on other websites' })).links.length, 1);
+  const about = await offline({ message: 'এই প্রোডাক্ট সম্পর্কে বিস্তারিত বলো', contextImage: 'data:image/jpeg;base64,AAAA' });
+  assert.equal(about.products.length, 0);
+  assert.doesNotMatch(about.reply, /Women|Currently available/);
+  const none = await offline({ message: 'show me a laptop' });
+  assert.doesNotMatch(none.reply, /Currently available/);
+
+  const sent = [];
+  const ai = { available: () => [{ name: 'gemini' }], complete: async request => { sent.push(request); return { provider: 'gemini', message: { content: 'It looks like a phone. A typical one costs ৳20000.' } }; } };
+  const online = createAgent({ db, catalog, providers: ai, web, visual: { match: async () => [] } });
+  const photo = await online({ image: 'data:image/jpeg;base64,AAAA', message: 'what is this?' });
+  assert.match(photo.reply, /looks like a phone[\s\S]*not currently available in Sholok/);
+  const follow = await online({ message: 'what colour is it?', contextImage: 'data:image/jpeg;base64,BBBB' });
+  assert.equal(sent.at(-1).messages.at(-1).content[1].image_url.url, 'data:image/jpeg;base64,BBBB');
+  assert.match(follow.reply, /৳20000/);
+});
+
 test('the assistant only ever reads', () => {
   assert.ok(queries.every(q => /^\s*SELECT/i.test(q)), 'no writes');
 });

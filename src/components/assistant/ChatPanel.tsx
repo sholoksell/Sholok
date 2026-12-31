@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ImagePlus, Maximize2, Mic, Minus, RotateCcw, Send, Square, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { ImagePlus, Maximize2, Mic, Minus, RotateCcw, Send, Square, Trash2, Volume2, VolumeX, X, Pause, Play } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { listen, speakText, stopSpeaking } from "./voice";
 
@@ -14,11 +14,12 @@ interface Message {
   comparison?: { label: string; values: (string | null)[] }[] | null;
   provider?: string;
   private?: boolean;
+  links?: { title: string; url: string }[];
   photo?: string; // shown while the page is open, never saved
   lang?: string;
 }
 interface Saved { messages: Message[]; prefs: Record<string, unknown>; lang: string }
-type Outgoing = { message?: string; image?: string; compareIds?: number[] };
+type Outgoing = { message?: string; image?: string; contextImage?: string; compareIds?: number[] };
 
 const STORE = "sholok-suggestion";
 const API = "/api/assistant";
@@ -63,12 +64,14 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
   const [listening, setListening] = useState(false);
   const [speak, setSpeak] = useState(false);
   const [playing, setPlaying] = useState<number | null>(null);
+  const [paused, setPaused] = useState(false);
   const [looking, setLooking] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const mic = useRef<ReturnType<typeof listen>>(null);
   const inFlight = useRef(false);
+  const lastPhoto = useRef<string>(); // kept while the page is open, for follow-up questions
   const generation = useRef(0);
 
   const { messages, lang } = saved;
@@ -86,6 +89,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
 
   const play = async (text: string, language: string, index: number) => {
     mic.current?.stop();
+    setPaused(false);
     setPlaying(index);
     const result = await speakText(text, language, () => setPlaying(null));
     if (result === "playing") return;
@@ -96,7 +100,8 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
         ? t("This device has no Bangla voice, so the reply cannot be read aloud. Edge or Android Chrome usually has one.", "এই ডিভাইসে বাংলা ভয়েস নেই, তাই উত্তর পড়ে শোনানো যাচ্ছে না। Edge বা Android Chrome-এ সাধারণত থাকে।")
         : t("This device has no voice for this language.", "এই ডিভাইসে এই ভাষার ভয়েস নেই।"));
   };
-  const hush = () => { stopSpeaking(); setPlaying(null); };
+  const hush = () => { stopSpeaking(); setPlaying(null); setPaused(false); };
+  const pause = () => { if (paused) window.speechSynthesis.resume(); else window.speechSynthesis.pause(); setPaused(!paused); };
 
   const request = useCallback(async (out: Outgoing) => {
     const turn = ++generation.current;
@@ -106,7 +111,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     setFailed(null);
     setNotice("");
     try {
-      const history = saved.messages.filter(m => !m.private).slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 500) }));
+      const history = saved.messages.filter(m => !m.private).slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 1500) }));
       const res = await fetch(API + "/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -116,7 +121,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
       const data = await res.json().catch(() => ({}));
       if (turn !== generation.current) return;
       if (!res.ok || typeof data.reply !== "string") throw new Error(data.message || "");
-      const answer: Message = { role: "assistant", content: data.reply, products: data.products, comparison: data.comparison, provider: data.provider, private: data.private, lang: data.lang };
+      const answer: Message = { role: "assistant", content: data.reply, products: data.products, comparison: data.comparison, provider: data.provider, private: data.private, lang: data.lang, links: data.links };
       setSaved(s => {
         const list = [...s.messages];
         // Order numbers and phone numbers are never kept in the browser or sent again.
@@ -136,6 +141,8 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
   const send = (out: Outgoing, shown: string) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    if (out.image) lastPhoto.current = out.image;
+    else if (out.message && lastPhoto.current) out = { ...out, contextImage: lastPhoto.current };
     mic.current?.cancel();
     setListening(false);
     hush();
@@ -169,12 +176,17 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setNotice(t("Please choose a JPG, PNG or WebP photo.", "JPG, PNG বা WebP ছবি দিন।"));
     if (file.size > 8 * 1024 * 1024) return setNotice(t("The photo must be under 8 MB.", "ছবি ৮ MB-এর কম হতে হবে।"));
-    try { send({ image: await shrink(file) }, t("📷 Photo search", "📷 ছবি দিয়ে খোঁজ")); }
+    const question = input.trim();
+    try {
+      send({ image: await shrink(file), message: question || undefined }, question || t("📷 Photo", "📷 ছবি"));
+      setInput("");
+    }
     catch { setNotice(t("That file is not a readable image.", "ছবিটি পড়া যাচ্ছে না।")); }
   };
 
   const clear = () => {
     generation.current += 1;
+    lastPhoto.current = undefined;
     hush();
     mic.current?.cancel();
     setListening(false);
@@ -246,9 +258,22 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
                         className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
                         {playing === i ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                       </button>
+                      {playing === i && (
+                        <button type="button" aria-label={paused ? "Resume voice" : "Pause voice"} onClick={pause} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
+                          {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                        </button>
+                      )}
                     </div>
                   )}
 
+                  {!!m.links?.length && (
+                    <div className="space-y-1 rounded-xl border border-border px-3 py-2 text-xs">
+                      <p className="font-semibold text-muted-foreground">{t("Other websites (not Sholok)", "অন্য ওয়েবসাইট (Sholok নয়)")}</p>
+                      {m.links.map(l => (
+                        <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="block break-words font-medium text-[#5D0096] hover:underline dark:text-purple-300">{l.title} ↗</a>
+                      ))}
+                    </div>
+                  )}
                   {!m.comparison && m.products?.map(p => (
                     <article key={p.id} className="flex gap-2.5 rounded-xl border border-border bg-card p-2">
                       <Picture src={p.image} alt={p.name} />
@@ -333,7 +358,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
               className={`rounded-lg p-2 ${listening ? "animate-pulse bg-red-500 text-white" : "text-[#5D0096] hover:bg-muted dark:text-purple-300"}`}>
               {listening ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
             </button>
-            <input value={input} onChange={e => setInput(e.target.value)} maxLength={500} dir="auto" aria-label={t("Your message", "আপনার বার্তা")} placeholder={t("What are you looking for?", "কী খুঁজছেন?")}
+            <input value={input} onChange={e => setInput(e.target.value)} maxLength={2000} dir="auto" aria-label={t("Your message", "আপনার বার্তা")} placeholder={t("What are you looking for?", "কী খুঁজছেন?")}
               className="min-w-0 flex-1 rounded-full border border-input bg-background px-3 py-2 text-base outline-none focus:border-[#5D0096] sm:text-[13px]" />
             <button type="submit" disabled={busy || !input.trim()} aria-label={t("Send", "পাঠান")} className="rounded-full bg-[#5D0096] p-2.5 text-white disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>

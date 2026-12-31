@@ -72,3 +72,4 @@ dist-ssr
 .assistant-usage.json
 .photo-index.json
 .photo-index.json.tmp
+.bn-cache.json

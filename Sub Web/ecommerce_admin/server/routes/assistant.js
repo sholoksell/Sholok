@@ -2,11 +2,13 @@
 const express = require('express');
 const path = require('path');
 const { createCatalog } = require('../lib/assistant/catalog');
+require('../lib/publicDns');
 const { createProviders } = require('../lib/assistant/providers');
 const { createAgent } = require('../lib/assistant/agent');
 const { createVisual } = require('../lib/assistant/visual');
+const { createWeb } = require('../lib/assistant/web');
 
-const MAX_MESSAGE = 500;
+const MAX_MESSAGE = 2000;
 const MAX_IMAGE_CHARS = 700 * 1024; // the widget sends a resized JPEG well under this
 
 const SIGNATURES = { jpeg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47], webp: [0x52, 0x49, 0x46, 0x46] };
@@ -32,11 +34,11 @@ function createLimiter(rules, now = Date.now) {
   };
 }
 
-function createRouter({ db, priceLines, providers, fileExists }) {
+function createRouter({ db, priceLines, providers, fileExists, web = createWeb() }) {
   const catalog = createCatalog({ db, priceLines, ...(fileExists ? { fileExists } : {}) });
   const visual = createVisual();
 setTimeout(() => catalog.photos().then(visual.warm).catch(e => console.warn(`assistant photo index: ${e.message}`)), 3000).unref();
-const handle = createAgent({ db, catalog, providers, visual });
+const handle = createAgent({ db, catalog, providers, visual, web });
   const limit = createLimiter({
     minute: { max: 12, windowMs: 60_000 },
     day: { max: 150, windowMs: 86_400_000 },
@@ -66,6 +68,7 @@ const handle = createAgent({ db, catalog, providers, visual });
     const compareIds = Array.isArray(body.compareIds) ? body.compareIds.slice(0, 4) : null;
     if (message.length > MAX_MESSAGE) return res.status(400).json({ message: `Please keep messages under ${MAX_MESSAGE} characters.` });
     if (image !== null && !validImage(image)) return res.status(400).json({ message: 'Please send a JPG, PNG or WebP photo under 500 KB.' });
+    const contextImage = !image && body.contextImage && validImage(body.contextImage) ? body.contextImage : null;
     if (!message && !image && !compareIds) return res.status(400).json({ message: 'Message is required.' });
 
     const wait = limit(ip, 'minute') || limit(ip, 'day') || (image ? limit(ip, 'image') : 0);
@@ -74,14 +77,14 @@ const handle = createAgent({ db, catalog, providers, visual });
 
     const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
       .filter(h => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
-      .map(h => ({ role: h.role, content: h.content.slice(0, MAX_MESSAGE) }));
+      .map(h => ({ role: h.role, content: h.content.slice(0, 1500) }));
     const prefs = body.prefs && typeof body.prefs === 'object'
       ? { budgetMax: Number(body.prefs.budgetMax) || undefined, budgetMin: Number(body.prefs.budgetMin) || undefined, topic: String(body.prefs.topic || '').slice(0, 60) }
       : {};
 
     active += 1;
     try {
-      const result = await handle({ message, history, prefs, image, compareIds, lang: String(body.lang || 'auto') });
+      const result = await handle({ message, history, prefs, image, contextImage, compareIds, lang: String(body.lang || 'auto') });
       if (result.orderMiss && limit(ip, 'orderMiss')) return res.status(429).json({ message: 'Too many order lookups. Please call 16469.' });
       delete result.orderMiss;
       res.json(result);

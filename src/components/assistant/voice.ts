@@ -18,7 +18,7 @@ export function listen(lang: string, handlers: { text: (t: string) => void; erro
   let session = "";
   let timer = 0;
   let r: any = null;
-  const whole = () => `${kept} ${session}`.replace(/\s+/g, " ").trim().slice(0, 500);
+  const whole = () => `${kept} ${session}`.replace(/\s+/g, " ").trim().slice(0, 2000);
   const finish = () => {
     if (done) return;
     done = true;
