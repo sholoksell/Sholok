@@ -121,6 +121,15 @@ async function productTurn({ message, lang, catalog, contextIds = [], focus, bud
     if (!found.products.length || !nameWords(found.products[0].name).some(w => message.toLowerCase().includes(w))) return null;
     known.push(found.products[0]);
   } else if (newSearch) return null;
+  else if (!refers && a.words.length && intent !== 'compare' && intent !== 'similar'
+    && !known.some(p => nameWords(p.name).some(w => message.toLowerCase().includes(w)))) {
+    // The message names something that is not on screen: look it up instead of asking about the old list.
+    const found = await catalog.search({ query: message });
+    if (found.total > 1) {
+      return { reply: say(lang, 'I found these. Send the number of the one you mean.', 'এগুলো পেলাম। কোনটির কথা বলছেন, নম্বর লিখুন।'), products: found.products, suggestions: chips(lang, 'list') };
+    }
+    if (found.total === 1) { known.splice(0, known.length, found.products[0]); focus = found.products[0].id; }
+  }
 
   if (intent === 'compare') {
     const chosen = ordinalsOf(message).map(i => onScreen.at(i)).filter(Boolean);

@@ -250,3 +250,10 @@ test('follow-up questions are answered from the record of the product on screen'
 test('one typing mistake still finds the product', async () => {
   assert.deepEqual((await catalog.search({ query: 'suprme' })).products.map(p => p.id), [2]);
 });
+
+test('a product named in the message wins over the list on screen', async () => {
+  const list = await agent({ message: 'lawn dekhan' });
+  const r = await agent({ message: 'suprme er details bolo', prefs: list.prefs });
+  assert.equal(r.prefs.focus, 2);
+  assert.match(r.reply, /Supreme/);
+});
