@@ -281,3 +281,16 @@ test('"other product" requests continue the search without repeating products', 
   const unknown = await agent({ message: 'zzqx bujhao dekhi' });
   assert.ok(!unknown.links?.length);
 });
+
+test('availability questions and either Bengali letter form work', async () => {
+  const none = await agent({ message: 'iphone 15 ache?' });
+  assert.match(none.reply, /Sholok-এ/);
+  assert.ok(!none.products.length);
+  const unknown = await agent({ message: 'playstation ache?' });
+  assert.match(unknown.reply, /playstation/);
+  const web = createAgent({ db, catalog, providers: noAI, web: { shoppingLinks: q => [{ title: q, url: 'https://x.test' }], wikipedia: async () => null } });
+  for (const form of ['NFC', 'NFD']) {
+    const r = await web({ message: 'অন্য ওয়েবসাইটে দেখাও'.normalize(form), prefs: unknown.prefs });
+    assert.equal(r.links[0].title, 'playstation', form);
+  }
+});

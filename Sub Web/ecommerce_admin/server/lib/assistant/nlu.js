@@ -46,7 +46,7 @@ function parseBudget(text) {
 
 /** Product nouns. A query naming one of these must match it; otherwise we say we do not have it. */
 const NOUNS = {
-  phone: ['phone', 'mobile', 'smartphone', 'mobail', 'ফোন', 'মোবাইল', 'স্মার্টফোন'],
+  phone: ['iphone', 'android phone', 'phone', 'mobile', 'smartphone', 'mobail', 'ফোন', 'মোবাইল', 'স্মার্টফোন'],
   laptop: ['laptop', 'notebook computer', 'ল্যাপটপ'],
   mouse: ['mouse', 'মাউস'],
   keyboard: ['keyboard', 'কিবোর্ড'],
@@ -187,6 +187,6 @@ const CLEAR_CHAT = [
   /^নতুন (?:করে|ভাবে) শুরু (?:করো|করুন|করি|করতে চাই)$/,
 ];
 
-const isClearCommand = text => { const s = text.toLowerCase().replace(/[।.!?,]+/g, ' ').replace(/\s+/g, ' ').trim(); return CLEAR_CHAT.some(re => re.test(s)); };
+const isClearCommand = text => { const s = text.normalize('NFC').toLowerCase().replace(/[।.!?,]+/g, ' ').replace(/\s+/g, ' ').trim(); return CLEAR_CHAT.some(re => re.test(s)); };
 
 module.exports = { isClearCommand, normalizeDigits, detectLanguage, parseBudget, analyzeQuery, evaluate, calculate, hasTerm, CATALOG_WORDS };

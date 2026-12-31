@@ -10,4 +10,4 @@ const CLEAR_CHAT = [
   /^নতুন (?:করে|ভাবে) শুরু (?:করো|করুন|করি|করতে চাই)$/,
 ];
 
-export const isClearCommand = (text: string) => { const s = text.toLowerCase().replace(/[।.!?,]+/g, ' ').replace(/\s+/g, ' ').trim(); return CLEAR_CHAT.some(re => re.test(s)); };
+export const isClearCommand = (text: string) => { const s = text.normalize("NFC").toLowerCase().replace(/[।.!?,]+/g, ' ').replace(/\s+/g, ' ').trim(); return CLEAR_CHAT.some(re => re.test(s)); };

@@ -224,6 +224,7 @@ function createAgent({ db, catalog, providers, visual, web }) {
   }
 
   return async function handle({ message = '', history = [], lang: chosen = 'auto', prefs = {}, image = null, contextImage = null, compareIds = null }) {
+    message = message.normalize('NFC');
     const lang = detectLanguage(message || history.filter(h => h.role === 'user').pop()?.content || '', chosen, prefs.lang);
     const a = analyzeQuery(message);
     // A new budget replaces the old one; otherwise the earlier one still applies.
@@ -308,6 +309,8 @@ function createAgent({ db, catalog, providers, visual, web }) {
     // "Show this on other websites" means the product being discussed.
     const [current] = elsewhere && (prefs.focus || seen.length === 1) ? await catalog.details([prefs.focus || seen[0]]) : [];
     const named = elsewhere ? linkQuery(message).replace(/\b(eta|eita|etar|it)\b|এটা|এটি|এটার/gi, '').trim() : '';
+    // "show on other websites" names no product itself, so the earlier topic stays.
+    if (elsewhere && !named) nextPrefs.topic = prefs.topic || '';
     const wanted = elsewhere && web ? named || current?.name || nextPrefs.topic : '';
     const links = wanted ? web.shoppingLinks(wanted) : [];
 
@@ -345,7 +348,7 @@ function createAgent({ db, catalog, providers, visual, web }) {
     const question = /^\s*(what|why|how|who|when|where|explain|tell|define|is|are|can|does)\b|\?\s*$|কেন|কীভাবে|কিভাবে|সম্পর্কে|কাকে বলে|\b(ki|keno|somporke)\b/i.test(message);
     const knowledge = question && !fresh && !a.discountOnly && !a.cheapest && !BUYING.test(message);
     const shopping = !knowledge && (a.nouns.length || a.audience.length || fresh || a.discountOnly || a.cheapest
-      || /find|show|recommend|product|buy|price|gift|দেখ|চাই|লাগবে|দাম|পণ্য|উপহার|dekha|lagbe|chai/i.test(message));
+      || /\b(ache|ase|asey|stock)\b|আছে|find|show|recommend|product|buy|price|gift|দেখ|চাই|লাগবে|দাম|পণ্য|উপহার|dekha|lagbe|chai/i.test(message));
     const followUp = !shopping && !question && prefs.topic && a.words.length > 0 && a.words.length <= 2;
     if (web && knowledge) {
       const page = await web.wikipedia(message, lang);

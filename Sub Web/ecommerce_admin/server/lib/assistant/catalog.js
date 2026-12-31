@@ -91,8 +91,8 @@ function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
       || brandRows.map(b => b.name.toLowerCase()).find(b => hasTerm(String(q.query || '').toLowerCase(), b)) || '';
 
     let scored = products.map(p => {
-      const title = `${p.name} ${p.name_bn || ''}`.toLowerCase();
-      const text = `${title} ${categoryPath(map, p.category_id).join(' ')} ${p.brand_name || ''}`.toLowerCase();
+      const title = `${p.name} ${p.name_bn || ''}`.normalize('NFC').toLowerCase();
+      const text = `${title} ${categoryPath(map, p.category_id).join(' ')} ${p.brand_name || ''}`.normalize('NFC').toLowerCase();
       const nounHit = a.nouns.filter(n => CATALOG_WORDS[n].some(t => hasTerm(text, t)));
       const wordHit = a.words.filter(w => text.includes(w));
       const audienceHit = a.audience.filter(x => hasTerm(text, x === 'women' ? "women's" : x === 'men' ? "men's" : 'baby') || hasTerm(text, x));
