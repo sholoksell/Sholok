@@ -187,7 +187,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
       <header className="flex items-center gap-2 bg-[#5D0096] px-3 py-2.5 text-white">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-bold">Sholok Suggestion</h2>
-          <p className="truncate text-[11px] opacity-80">{t("AI shopping assistant · no login needed", "AI শপিং সহকারী · লগইন লাগবে না")}</p>
+          <p className="truncate text-[11px] opacity-80">{t("AI shopping assistant", "AI শপিং সহকারী")}</p>
         </div>
         <select aria-label="Language" value={lang} onChange={e => setSaved(s => ({ ...s, lang: e.target.value }))} className="rounded-md bg-white/15 px-1 py-1 text-[11px] text-white outline-none [&>option]:text-black">
           <option value="auto">Auto</option><option value="bn">বাংলা</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="ar">العربية</option>
@@ -310,9 +310,6 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
               className="min-w-0 flex-1 rounded-full border border-input bg-background px-3 py-2 text-base outline-none focus:border-[#5D0096] sm:text-[13px]" />
             <button type="submit" disabled={busy || !input.trim()} aria-label={t("Send", "পাঠান")} className="rounded-full bg-[#5D0096] p-2.5 text-white disabled:opacity-40"><Send className="h-4 w-4" /></button>
           </form>
-          <p className="px-3 pb-1.5 text-center text-[10px] text-muted-foreground">
-            {t("Don't share passwords or card numbers. General questions may be processed by Google Gemini or Groq.", "পাসওয়ার্ড বা কার্ড নম্বর দেবেন না। সাধারণ প্রশ্ন Google Gemini বা Groq প্রসেস করতে পারে।")}
-          </p>
         </>
       )}
     </section>
