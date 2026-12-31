@@ -198,9 +198,10 @@ function createAgent({ db, catalog, providers, visual, web }) {
     const nextPrefs = { budgetMax: budget.max, budgetMin: budget.min, topic: a.nouns.join(' ') || a.words.join(' ') || prefs.topic || '', lang, seen, viewed, focus: prefs.focus };
     // What is on screen now is what "this", "the second one" and "details" will mean next time.
     const done = (r, extra = {}) => {
-      const { focus, noMatch, ...reply } = r;
+      const { focus, noMatch, seen: context, ...reply } = r;
       const products = reply.products || [];
       if (noMatch) Object.assign(nextPrefs, { seen: [], focus: undefined });
+      else if (context) Object.assign(nextPrefs, { seen: context, focus: undefined });
       else if (focus) Object.assign(nextPrefs, { focus, seen: seen.includes(focus) ? seen : [focus] });
       else if (products.length) Object.assign(nextPrefs, { seen: products.map(p => p.id).slice(0, 8), focus: products.length === 1 ? products[0].id : undefined });
       const suggestions = reply.suggestions || (products.length && !reply.comparison ? chips(lang, products.length > 1 ? 'list' : 'one') : []);

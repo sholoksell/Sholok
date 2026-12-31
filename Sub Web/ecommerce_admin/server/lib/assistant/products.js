@@ -111,30 +111,37 @@ async function productTurn({ message, lang, catalog, contextIds = [], focus, bud
   // A new search ("lawn dress price", "phone under 20000") is not a question about what is on screen.
   const newSearch = !refers && (a.nouns.length > 0 || a.budget.max || a.budget.min || (a.discountOnly && /show|find|products?|পণ্য|দেখা|dekha/i.test(message)));
 
+  /** Puts the one product the message names into `known`, or returns a list to choose from. */
+  async function lookUp() {
+    const found = await catalog.search({ query: message, maxPrice: budget.max, minPrice: budget.min });
+    if (found.total > 1) {
+      return { reply: say(lang, 'I found these. Send the number of the one you mean.', 'এগুলো পেলাম। কোনটির কথা বলছেন, নম্বর লিখুন।'), products: found.products, suggestions: chips(lang, 'list') };
+    }
+    if (found.total === 1) { known.splice(0, known.length, found.products[0]); focus = found.products[0].id; }
+    return null;
+  }
+
   if (!known.length) {
     // "this one's price" with nothing on screen: ask, rather than guess.
     if (!hasPhoto && !a.nouns.length && !a.words.length && ['details', 'price', 'stock', 'link', 'variants'].includes(intent)) {
       return { reply: say(lang, 'Which product do you mean? Type its name, or search first and then ask.', 'কোন পণ্যের কথা বলছেন? নাম লিখুন, অথবা আগে পণ্য খুঁজে তারপর জিজ্ঞেস করুন।') };
     }
     if (intent !== 'details' || !a.words.length) return null;
-    const found = await catalog.search({ query: message, maxPrice: budget.max, minPrice: budget.min });
-    if (!found.products.length || !nameWords(found.products[0].name).some(w => message.toLowerCase().includes(w))) return null;
-    known.push(found.products[0]);
+    const named = await lookUp();
+    if (named) return named;
+    if (!known.length) return null;
   } else if (newSearch) return null;
   else if (!refers && a.words.length && intent !== 'compare' && intent !== 'similar'
     && !known.some(p => nameWords(p.name).some(w => message.toLowerCase().includes(w)))) {
     // The message names something that is not on screen: look it up instead of asking about the old list.
-    const found = await catalog.search({ query: message });
-    if (found.total > 1) {
-      return { reply: say(lang, 'I found these. Send the number of the one you mean.', 'এগুলো পেলাম। কোনটির কথা বলছেন, নম্বর লিখুন।'), products: found.products, suggestions: chips(lang, 'list') };
-    }
-    if (found.total === 1) { known.splice(0, known.length, found.products[0]); focus = found.products[0].id; }
+    const named = await lookUp();
+    if (named) return named;
   }
 
   if (intent === 'compare') {
     const chosen = ordinalsOf(message).map(i => onScreen.at(i)).filter(Boolean);
     const list = (chosen.length >= 2 ? chosen : onScreen).slice(0, 4);
-    if (list.length < 2) return null;
+    if (list.length < 2) return { reply: say(lang, 'I need at least two products to compare. Search for a few first.', 'তুলনা করতে অন্তত দুটি পণ্য লাগবে। আগে কয়েকটি পণ্য খুঁজুন।') };
     const r = await catalog.compare(list.map(p => p.id));
     return { reply: say(lang, 'Here is the comparison. Anything not recorded shows as "Not available".', 'তুলনা নিচে দিলাম। যে তথ্য নেই তা "Not available" দেখাচ্ছে।'), products: r.products, comparison: r.rows };
   }
@@ -158,7 +165,7 @@ async function productTurn({ message, lang, catalog, contextIds = [], focus, bud
     return {
       reply: say(lang, `${cheaper ? 'Cheaper' : 'Similar'} products in stock, lowest price first (ranked by price only; there are no reviews to judge quality).`,
         `${cheaper ? 'কম দামের' : 'একই রকম'} স্টকে থাকা পণ্য, কম দাম আগে (শুধু দাম দিয়ে সাজানো; মান বিচারের মতো রিভিউ নেই)।`),
-      products: others, suggestions: chips(lang, 'list'),
+      products: others, seen: [target.id, ...others.map(p => p.id)], suggestions: chips(lang, 'list'),
     };
   }
 
