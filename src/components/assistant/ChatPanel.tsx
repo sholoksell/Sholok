@@ -387,7 +387,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
                             <th />
                             {m.products.map(p => (
                               <th key={p.id} className="min-w-[110px] p-2 align-top font-semibold">
-                                <div className="flex flex-col items-center gap-1"><Picture src={p.image} alt={p.name} /><a href={p.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{p.name}</a></div>
+                                <div className="flex flex-col items-center gap-1"><Picture src={p.image} alt={p.name} /><a href={p.url} target="_blank" rel="noopener noreferrer" onClick={() => viewed(p.id)} className="hover:underline">{p.name}</a></div>
                               </th>
                             ))}
                           </tr>
