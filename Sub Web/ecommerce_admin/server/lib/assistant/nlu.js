@@ -97,6 +97,7 @@ const STOPWORDS = new Set(('a an the i me my we you your it is are am be of for 
   + 'please pls can could would should some any good best nice new buy price cost under below within over above less more than budget taka tk bdt '
   + 'product products item items recommend suggest suggestion looking search compare comparison discount discounts offer offers sale deal deals '
   + 'available availability stock gift student students what which how much many do does have has there this that these those cheap cheapest '
+  + 'all more other others another everything also just only sob shob সব আরও explain why tell about who when where '
   + 'ami amar amake apni ekta akta kichu lagbe chai dekhan dekhao dekhaw den din jonno moddhe modde koto dam bhalo valo ache ki hobe takar er theke niche vitore '
   + 'আমি আমার আমাকে আপনি একটা একটি কিছু লাগবে চাই দেখান দেখাও দিন জন্য মধ্যে কত দাম ভালো আছে কি কী হবে টাকা টাকার এর থেকে নিচে পণ্য প্রোডাক্ট ছাড় অফার বাজেট হাজার লাখ').split(' '));
 

@@ -91,6 +91,13 @@ test('agent: follow-up keeps the budget; no-match is honest; images are each pro
   assert.equal((await agent({ message: 'explain photosynthesis' })).type, 'unavailable');
 });
 
+test('a general question or "show all" after a search is not treated as a brand', async () => {
+  const first = await agent({ message: 'lawn dress under 3000' });
+  assert.equal((await agent({ message: 'explain gravity', prefs: first.prefs })).type, 'unavailable');
+  assert.ok((await agent({ message: 'show all products', prefs: first.prefs })).products.length);
+  assert.ok((await agent({ message: 'Show me all products', prefs: first.prefs })).products.length);
+});
+
 test('compare shows Not available instead of guessing', async () => {
   const r = await agent({ compareIds: [1, 2] });
   assert.equal(r.products.length, 2);

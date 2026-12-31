@@ -199,7 +199,8 @@ function createAgent({ db, catalog, providers }) {
     }
     const shopping = a.nouns.length || a.audience.length || fresh || a.discountOnly || a.cheapest
       || /find|show|recommend|product|buy|price|gift|দেখ|চাই|লাগবে|দাম|পণ্য|উপহার|dekha|lagbe|chai/i.test(message);
-    const followUp = !shopping && prefs.topic && a.words.length;
+    const question = /^\s*(what|why|how|who|when|where|explain|tell|is|are|can|does)\b|\?\s*$|কেন|কীভাবে|কিভাবে/i.test(message);
+    const followUp = !shopping && !question && prefs.topic && a.words.length > 0 && a.words.length <= 2;
     if (shopping || followUp || a.words.length) {
       // "show Samsung" after "a phone under 20000" keeps both the topic and the budget.
       const carry = !a.nouns.length && prefs.topic && a.words.length && a.words.length <= 2 && !a.discountOnly;
