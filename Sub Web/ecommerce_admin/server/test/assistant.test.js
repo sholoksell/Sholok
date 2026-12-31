@@ -191,6 +191,10 @@ test('universal assistant: knowledge, translation, other sites, photo follow-up'
   assert.equal(fact.links[0].url, 'https://en.wikipedia.org/wiki/Photosynthesis');
   assert.equal((await offline({ message: 'translate to Bangla: good morning' })).reply, 'bn:good morning');
   assert.equal((await offline({ message: 'show this phone on other websites' })).links.length, 1);
+  const { createWeb } = require('../lib/assistant/web');
+  const fallback = createWeb({ fetchImpl: async url => (url.includes('googleapis') ? { ok: false, status: 429 } : { ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: 'সুপ্রভাত' } }) }) });
+  assert.equal(await fallback.translate('good morning', 'bn'), 'সুপ্রভাত');
+  assert.equal((await offline({ message: 'অন্য ওয়েবসাইটে একটি ভালো স্মার্টফোন খুঁজে দেখাও' })).links[0].title, 'স্মার্টফোন');
   const about = await offline({ message: 'এই প্রোডাক্ট সম্পর্কে বিস্তারিত বলো', contextImage: 'data:image/jpeg;base64,AAAA' });
   assert.equal(about.products.length, 0);
   assert.doesNotMatch(about.reply, /Women|Currently available/);

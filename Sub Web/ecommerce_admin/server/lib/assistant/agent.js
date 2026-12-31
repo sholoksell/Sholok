@@ -54,7 +54,7 @@ function noMatchReply(lang, budget, discountOnly) {
 
 /** Questions that point back at the uploaded photo. */
 const ABOUT_IMAGE = /ছবি|photo|picture|image|\bthis\b|\bit\b|\bthat\b|এই|এটা|এটি|এটার|এটির|ওটা|\b(eta|eita|etar|chobi)\b/i;
-const ELSEWHERE = /other (web)?sites?|another (web)?site|elsewhere|outside sholok|daraz|amazon|অন্য (ওয়েবসাইট|সাইট)|অন্যান্য (ওয়েবসাইট|সাইট)|দারাজ|বাইরে|onno (website|site)/i;
+const ELSEWHERE = /other (web)?sites?|another (web)?site|elsewhere|outside sholok|daraz|amazon|(অন্য|অন্যান্য) (ওয়েবসাইট|সাইট)[\u0980-\u09FF]*|দারাজ[\u0980-\u09FF]*|বাইরে|onno (website|site)/i;
 const BUYING = /price|buy|show|find|stock|recommend|দাম|কিনব|কিনতে|আছে|চাই|লাগবে|দেখাও|দেখান|dekha|lagbe|chai|ache/i;
 const TARGETS = { bangla: 'bn', bengali: 'bn', english: 'en', hindi: 'hi', arabic: 'ar', বাংলা: 'bn', বাংলায়: 'bn', ইংরেজি: 'en', ইংরেজিতে: 'en', হিন্দি: 'hi', আরবি: 'ar' };
 
@@ -248,6 +248,7 @@ function createAgent({ db, catalog, providers, visual, web }) {
       try { return done({ reply: await web.translate(translation.text, translation.to) }); }
       catch (error) { console.warn(`assistant translate: ${error.message}`); }
     }
+    if (translation) return done({ reply: say(lang, 'The translation service is busy right now. Please try again in a little while.', 'অনুবাদ সেবা এখন ব্যস্ত। কিছুক্ষণ পর আবার চেষ্টা করুন।'), type: 'unavailable' });
     if (elsewhere && web) {
       return done(links.length
         ? { reply: say(lang, 'Here are searches on other websites. These are not Sholok products and I have not checked their prices.', 'অন্য ওয়েবসাইটে খোঁজার লিংক দিলাম। এগুলো Sholok-এর পণ্য নয়, দামও আমি যাচাই করিনি।'), links }

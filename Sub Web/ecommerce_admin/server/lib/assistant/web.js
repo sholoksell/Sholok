@@ -34,7 +34,21 @@ function createWeb({ fetchImpl = fetch } = {}) {
     return null;
   }
 
+  /** Google's public endpoint first; MyMemory when it refuses (both free, no key). */
   async function translate(text, to) {
+    try { return await viaGoogle(text, to); }
+    catch (error) {
+      console.warn(`assistant web: ${error.message}, trying the second translator`);
+      const from = /[\u0980-\u09FF]/.test(text) ? 'bn' : 'en';
+      if (from === to || Buffer.byteLength(text) > 450) throw error;
+      const data = await json(`https://api.mymemory.translated.net/get?langpair=${from}|${to}&q=${encodeURIComponent(text)}`);
+      const out = data?.responseData?.translatedText;
+      if (Number(data?.responseStatus) !== 200 || !out || /MYMEMORY WARNING|LIMIT/i.test(out)) throw error;
+      return out.trim();
+    }
+  }
+
+  async function viaGoogle(text, to) {
     const data = await json('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=' + to, {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ q: text }),
     });
