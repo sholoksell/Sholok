@@ -149,7 +149,24 @@ function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
     return [...top].map(([name, count]) => ({ name, count }));
   }
 
-  return { search, details, compare, categories };
+  /** Every visible product's own photo files, for photo search. */
+  async function photos() {
+    const products = await rows();
+    if (!products.length) return [];
+    const [gallery] = await db.query('SELECT product_id, image_url FROM product_images WHERE product_id IN (?)', [products.map(p => p.id)]);
+    const all = [...products.map(p => [p.id, p.thumbnail]), ...gallery.map(g => [g.product_id, g.image_url])];
+    const seen = new Set();
+    return all.flatMap(([id, url]) => {
+      const name = String(url || '').match(/^\/?uploads\/([^?#]+)$/);
+      if (!name || name[1].includes('..')) return [];
+      const file = path.join(UPLOADS, name[1]);
+      if (seen.has(`${id}|${file}`) || !fileExists(file)) return [];
+      seen.add(`${id}|${file}`);
+      return [{ id, file }];
+    });
+  }
+
+  return { search, details, compare, categories, photos };
 }
 
 module.exports = { createCatalog, SHOP_URL };

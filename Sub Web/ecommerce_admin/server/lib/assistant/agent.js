@@ -52,7 +52,7 @@ async function noMatchReply(catalog, lang, budget, discountOnly) {
     `দুঃখিত, এই মুহূর্তে Sholok-এ${b} মিলে যায় এমন পণ্য নেই। এখন আছে: ${list}।`);
 }
 
-function createAgent({ db, catalog, providers }) {
+function createAgent({ db, catalog, providers, visual }) {
   async function runTool(name, args, ctx) {
     if (name === 'search_products') {
       const budget = { max: args.maxPrice ?? ctx.budget.max, min: args.minPrice ?? ctx.budget.min };
@@ -112,8 +112,36 @@ function createAgent({ db, catalog, providers }) {
     return null;
   }
 
+  /** Compares the photo with the catalog's own photos. Returns null only if an AI model should try next. */
+  async function byLooks({ image, lang, budget }) {
+    let found;
+    try { found = await visual.match(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), await catalog.photos()); }
+    catch (error) {
+      console.warn(`assistant photo: ${error.message}`);
+      return { reply: say(lang, 'I could not read that photo. Please send a clear JPG, PNG or WebP picture.', 'ছবিটি পড়া যাচ্ছে না। পরিষ্কার JPG, PNG বা WebP ছবি দিন।'), type: 'unavailable' };
+    }
+    const exact = found.filter(f => f.level === 'same');
+    if (!exact.length && providers.available({ vision: true }).length) return null;
+    const ids = [...new Set((exact.length ? exact : found).map(f => f.id))].slice(0, 6);
+    const products = [];
+    for (let i = 0; i < ids.length; i += 4) products.push(...await catalog.details(ids.slice(i, i + 4)));
+    const shown = products.filter(p => (!budget.max || p.price <= budget.max) && (!budget.min || p.price >= budget.min));
+    if (!shown.length) {
+      return { reply: say(lang, 'No Sholok product matches this photo. Try a clear, straight photo of the product, or describe it in words.', 'এই ছবির সাথে মেলে এমন কোনো পণ্য Sholok-এ পাইনি। পণ্যের সোজা ও পরিষ্কার ছবি দিন, অথবা লিখে জানান।'), products: [] };
+    }
+    return {
+      reply: exact.length
+        ? say(lang, 'This photo matches the Sholok product below.', 'ছবিটি নিচের Sholok পণ্যের সাথে মিলে গেছে।')
+        : say(lang, 'I did not find the exact item. These Sholok products look similar in colour and design.', 'হুবহু পণ্যটি পাইনি। রং ও ডিজাইনে কাছাকাছি Sholok পণ্যগুলো দেখুন।'),
+      products: shown,
+    };
+  }
+
   async function fromImage({ image, message, lang, budget }) {
-    if (!providers.available({ vision: true }).length) {
+    if (visual) {
+      const answer = await byLooks({ image, lang, budget });
+      if (answer) return answer;
+    } else if (!providers.available({ vision: true }).length) {
       return { reply: say(lang, 'Photo search is not available right now. Please describe the product in words.', 'এই মুহূর্তে ছবি দিয়ে খোঁজা যাচ্ছে না। পণ্যটি লিখে জানান।'), type: 'unavailable' };
     }
     const out = await providers.complete({

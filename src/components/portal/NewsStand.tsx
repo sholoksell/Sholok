@@ -21,6 +21,12 @@ function safeTime(isoStr: string, language: string): string {
   return formatRelativeTime(isoStr, language);
 }
 
+function safeDate(isoStr: string, language: string): string {
+  const date = new Date(isoStr);
+  if (!isoStr || isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(language === "BN" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 // ── ArticleImage ─────────────────────────────────────────────────────────────
 function ArticleImg({
   article,
@@ -96,8 +102,8 @@ function SideItemSkeleton() {
 
 // ── Featured Article ──────────────────────────────────────────────────────────
 function FeaturedArticle({ article, language }: { article: NewsArticle; language: string }) {
-  const title   = language === "BN" ? article.title_bn   : article.title_en;
-  const summary = language === "BN" ? article.summary_bn : article.summary_en;
+  const title   = (language === "BN" ? article.title_bn : article.title_en) || article.title_en || article.title_bn;
+  const summary = (language === "BN" ? article.summary_bn : article.summary_en) || article.summary_en || article.summary_bn;
   const href    = newsService.articleUrl(article.slug);
   const catColor = getCategoryColor(article.category_slug);
   const time    = safeTime(article.publish_at, language);
@@ -139,7 +145,9 @@ function FeaturedArticle({ article, language }: { article: NewsArticle; language
         {article.author_name && (
           <span className="font-medium truncate max-w-[140px]">{article.author_name}</span>
         )}
-        {article.author_name && time && <span>·</span>}
+        {article.author_name && <span>·</span>}
+        <time dateTime={article.publish_at}>{safeDate(article.publish_at, language)}</time>
+        {time && <span>·</span>}
         {time && (
           <span className="flex items-center gap-1 flex-shrink-0">
             <Clock className="w-3 h-3" />
@@ -153,7 +161,8 @@ function FeaturedArticle({ article, language }: { article: NewsArticle; language
 
 // ── Side list item ───────────────────────────────────────────────────────────
 function SideNewsItem({ article, language }: { article: NewsArticle; language: string }) {
-  const title = language === "BN" ? article.title_bn : article.title_en;
+  const title = (language === "BN" ? article.title_bn : article.title_en) || article.title_en || article.title_bn;
+  const summary = (language === "BN" ? article.summary_bn : article.summary_en) || article.summary_en || article.summary_bn;
   const href  = newsService.articleUrl(article.slug);
   const time  = safeTime(article.publish_at, language);
 
@@ -174,15 +183,15 @@ function SideNewsItem({ article, language }: { article: NewsArticle; language: s
 
       {/* Content */}
       <div className="flex-1 min-w-0">
-        <h4 className="text-sm font-semibold text-foreground leading-snug line-clamp-2 group-hover:text-primary transition-colors mb-1.5">
+        <h4 className="text-sm font-semibold text-foreground leading-snug line-clamp-2 group-hover:text-primary transition-colors mb-1">
           {title}
         </h4>
+        {summary && <p className="text-xs text-muted-foreground line-clamp-1 mb-1">{summary}</p>}
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          {article.author_name && (
-            <span className="truncate max-w-[100px] font-medium">{article.author_name}</span>
-          )}
-          {article.author_name && time && <span className="flex-shrink-0">·</span>}
-          {time && <span className="flex-shrink-0">{time}</span>}
+          <span className="truncate font-semibold" style={{ color: getCategoryColor(article.category_slug) }}>{article.category_name}</span>
+          <span className="flex-shrink-0">·</span>
+          <time dateTime={article.publish_at} className="flex-shrink-0">{safeDate(article.publish_at, language)}</time>
+          {time && <span className="flex-shrink-0 hidden sm:inline">· {time}</span>}
         </div>
       </div>
     </a>
@@ -235,6 +244,7 @@ const NewsStand = () => {
   const [loading,       setLoading]     = useState(true);
   const [catLoading,    setCatLoading]  = useState(true);
   const [error,         setError]       = useState(false);
+  const [attempt,       setAttempt]     = useState(0);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -253,16 +263,18 @@ const NewsStand = () => {
 
   // Fetch articles when category changes
   useEffect(() => {
+    let current = true;
     setLoading(true);
     setError(false);
     newsService.getNews({ category: activeCategory || undefined, page: 1, limit: 5 })
       .then(data => {
-        if (!mounted.current) return;
+        if (!current) return;
         setArticles(data.articles);
       })
-      .catch(() => { if (mounted.current) setError(true); })
-      .finally(() => { if (mounted.current) setLoading(false); });
-  }, [activeCategory]);
+      .catch(() => { if (current) setError(true); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [activeCategory, attempt]);
 
   const handleCategory = useCallback((slug: string) => {
     setActive(slug);
@@ -277,7 +289,17 @@ const NewsStand = () => {
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5 sm:py-6">
 
         {/* ── Section header ── */}
-        <div className="flex items-center justify-end gap-2 mb-4">
+        <div className="flex items-end justify-between gap-3 mb-4">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold text-foreground leading-tight">
+              {bn ? "সর্বশেষ খবর ও আপডেট" : "Latest News & Updates"}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+              {bn
+                ? "জাতীয়, আন্তর্জাতিক, ব্যবসা, প্রযুক্তি ও গুরুত্বপূর্ণ সব খবর। বিস্তারিত প্রতিবেদন আর ব্রেকিং আপডেট পড়ুন।"
+                : "Stay informed with the latest national, international, business, technology and important developments. Explore detailed reports, breaking updates and stories that matter."}
+            </p>
+          </div>
           <a
             href="/news/"
             className="flex items-center gap-1 text-sm font-semibold flex-shrink-0 hover:underline"
@@ -305,7 +327,7 @@ const NewsStand = () => {
             <p>{bn ? "সংবাদ লোড করা যায়নি।" : "Could not load news."}</p>
             <button
               type="button"
-              onClick={() => { setError(false); setLoading(true); setArticles([]); setActive(activeCategory); }}
+              onClick={() => { setArticles([]); setAttempt(n => n + 1); }}
               className="text-xs font-semibold hover:underline"
               style={{ color: BRAND_PURPLE }}
             >

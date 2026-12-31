@@ -159,6 +159,26 @@ test('uploads and rate limits', () => {
   assert.ok(limit('a', 'm') > 0);
 });
 
+test('photo search: same photo, look-alike threshold, unreadable file', async () => {
+  const Jimp = require('jimp');
+  const { createVisual, describe: features, measure, verdict } = require('../lib/assistant/visual');
+  const picture = colour => new Promise((done, fail) => new Jimp(120, 160, colour, (e, img) => {
+    if (e) return fail(e);
+    img.scan(30, 30, 60, 90, function (x, y, i) { this.bitmap.data[i] = (x * 4) % 255; this.bitmap.data[i + 1] = 40; });
+    img.getBuffer(Jimp.MIME_JPEG, (err, b) => (err ? fail(err) : done(b)));
+  }));
+  const [red, green] = [await picture(0xaa1111ff), await picture(0x11aa55ff)];
+  assert.equal(verdict(measure(await features(red), await features(red))), 'same');
+  assert.equal(verdict(measure(await features(red), await features(green))), null);
+  const visual = createVisual({ load: input => features(input === __filename ? red : input) });
+  assert.deepEqual((await visual.match(red, [{ id: 7, file: __filename }])).map(m => [m.id, m.level]), [[7, 'same']]);
+  const withPhotos = createAgent({ db, catalog, providers: noAI, visual: { match: async () => [{ id: 2, level: 'same' }] } });
+  const found = await withPhotos({ image: 'data:image/jpeg;base64,AAAA' });
+  assert.deepEqual(found.products.map(p => [p.id, p.price]), [[2, 1800]]);
+  const broken = createAgent({ db, catalog, providers: noAI, visual: createVisual() });
+  assert.equal((await broken({ image: 'data:image/jpeg;base64,AAAA' })).type, 'unavailable');
+});
+
 test('the assistant only ever reads', () => {
   assert.ok(queries.every(q => /^\s*SELECT/i.test(q)), 'no writes');
 });

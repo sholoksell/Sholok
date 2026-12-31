@@ -113,7 +113,7 @@ router.get('/article/:slug', async (req, res) => {
       LEFT JOIN news_categories c ON a.category_id=c.id
       LEFT JOIN news_authors au ON a.author_id=au.id
       LEFT JOIN news_sources s ON a.source_id=s.id
-      WHERE a.slug=? AND a.status='published' AND ${POLITICAL_FILTER}`, [req.params.slug]);
+      WHERE a.slug=? AND a.status='published' AND (a.publish_at IS NULL OR a.publish_at<=NOW()) AND ${POLITICAL_FILTER}`, [req.params.slug]);
     if (!article) return res.status(404).json({ message: 'Not found' });
     pool.query('UPDATE news_articles SET view_count=view_count+1 WHERE id=?', [article.id]).catch(() => {});
     const [tags] = await pool.query(`

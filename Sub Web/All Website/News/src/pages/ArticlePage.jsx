@@ -93,9 +93,10 @@ export default function ArticlePage() {
   }
 
   const { article, related = [], tags = [] } = data;
-  const title = isBn && article.title_bn ? article.title_bn : article.title_en;
-  const summary = isBn && article.summary_bn ? article.summary_bn : article.summary_en;
-  const body = isBn && article.body_bn ? article.body_bn : article.body_en;
+  const title = (isBn && article.title_bn) || article.title_en || article.title_bn || '';
+  const summary = (isBn && article.summary_bn) || article.summary_en || article.summary_bn;
+  const body = (isBn && article.body_bn) || article.body_en || article.body_bn;
+  const sourceName = article.source_credit || article.source_name;
   const relTitle = (a) => isBn && a.title_bn ? a.title_bn : a.title_en;
   const mins = readingTime(body, isBn);
   const publishDate = articleDate(article);
@@ -175,7 +176,7 @@ export default function ArticlePage() {
             {/* Featured image */}
             {article.featured_image && (
               <figure className="mb-8 rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-800">
-                <img src={article.featured_image} alt={title} className="w-full object-cover max-h-96" />
+                <img src={article.featured_image} alt={title} className="w-full object-cover max-h-96" onError={e => { e.currentTarget.closest('figure').style.display = 'none'; }} />
                 {article.image_credit && (
                   <figcaption className={`text-xs text-gray-400 p-3 ${isBn ? 'font-bangla' : ''}`}>
                     {t('source.imageCredit')} {article.image_credit}
@@ -194,8 +195,22 @@ export default function ArticlePage() {
               }}
             />
 
+            {/* Imported stories carry only the publisher's summary; the full text stays with them. */}
+            {!body && article.source_url && (
+              <div className={`mt-6 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 ${isBn ? 'font-bangla' : ''}`}>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+                  {isBn
+                    ? `Sholok News-এ এই খবরের শুধু সংক্ষিপ্ত অংশ আছে। পুরো খবরটি ${sourceName || 'মূল প্রকাশক'}-এর ওয়েবসাইটে পড়ুন।`
+                    : `Sholok News holds only a summary of this story. The full report is on ${sourceName || "the publisher's"} website.`}
+                </p>
+                <a href={article.source_url} target="_blank" rel="noopener noreferrer" className="inline-block rounded-full bg-primary-800 px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90">
+                  {isBn ? 'পুরো খবর পড়ুন' : 'Read the full story'} ↗
+                </a>
+              </div>
+            )}
+
             {/* Source credit */}
-            {(article.source_credit || article.source_url) && (
+            {(sourceName || article.source_url) && (
               <div className="source-credit mt-8">
                 <p className={`text-xs font-bold uppercase tracking-wider text-primary-800 dark:text-primary-400 mb-2 ${isBn ? 'font-bangla text-sm normal-case tracking-normal' : ''}`}>
                   {t('source.label')}
@@ -204,10 +219,10 @@ export default function ArticlePage() {
                 {article.source_url ? (
                   <a href={article.source_url} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 text-sm font-medium text-primary-800 dark:text-primary-400 hover:underline ${isBn ? 'font-bangla' : ''}`}>
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
-                    {article.source_credit || t('source.viewOriginal')}
+                    {sourceName || t('source.viewOriginal')}
                   </a>
                 ) : (
-                  <span className={`text-sm text-gray-700 dark:text-gray-300 font-medium ${isBn ? 'font-bangla' : ''}`}>{article.source_credit}</span>
+                  <span className={`text-sm text-gray-700 dark:text-gray-300 font-medium ${isBn ? 'font-bangla' : ''}`}>{sourceName}</span>
                 )}
               </div>
             )}
@@ -252,9 +267,9 @@ export default function ArticlePage() {
               <div className="p-4 space-y-1">
                 {related.length ? related.map((item, i) => (
                   <Link key={item.id} to={`/article/${item.slug}`} className="card-news flex gap-3 p-2.5 rounded-xl group">
-                    {item.image_url && (
+                    {item.featured_image && (
                       <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 dark:bg-gray-800">
-                        <img src={item.image_url} alt={relTitle(item)} className="w-full h-full object-cover img-hover-zoom" />
+                        <img src={item.featured_image} alt={relTitle(item)} className="w-full h-full object-cover img-hover-zoom" onError={e => { e.currentTarget.parentElement.style.display = 'none'; }} />
                       </div>
                     )}
                     <div className="flex-1 min-w-0">

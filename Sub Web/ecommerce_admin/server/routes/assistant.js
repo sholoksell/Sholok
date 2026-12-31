@@ -4,6 +4,7 @@ const path = require('path');
 const { createCatalog } = require('../lib/assistant/catalog');
 const { createProviders } = require('../lib/assistant/providers');
 const { createAgent } = require('../lib/assistant/agent');
+const { createVisual } = require('../lib/assistant/visual');
 
 const MAX_MESSAGE = 500;
 const MAX_IMAGE_CHARS = 700 * 1024; // the widget sends a resized JPEG well under this
@@ -33,7 +34,9 @@ function createLimiter(rules, now = Date.now) {
 
 function createRouter({ db, priceLines, providers, fileExists }) {
   const catalog = createCatalog({ db, priceLines, ...(fileExists ? { fileExists } : {}) });
-  const handle = createAgent({ db, catalog, providers });
+  const visual = createVisual();
+setTimeout(() => catalog.photos().then(visual.warm).catch(e => console.warn(`assistant photo index: ${e.message}`)), 3000).unref();
+const handle = createAgent({ db, catalog, providers, visual });
   const limit = createLimiter({
     minute: { max: 12, windowMs: 60_000 },
     day: { max: 150, windowMs: 86_400_000 },
@@ -50,7 +53,7 @@ function createRouter({ db, priceLines, providers, fileExists }) {
     res.json({
       ok: true,
       ai: Object.values(all).some(p => p.ready),
-      vision: providers.available({ vision: true }).length > 0,
+      vision: true, // photo search compares with catalog photos, no AI key needed
       providers: Object.fromEntries(Object.entries(all).map(([k, p]) => [k, { configured: p.configured, ready: p.ready }])),
     });
   });

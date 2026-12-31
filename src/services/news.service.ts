@@ -58,7 +58,7 @@ export const newsService = {
 
   getImageUrl: (featured_image: string | null): string | null => {
     if (!featured_image) return null;
-    if (featured_image.startsWith('http')) return featured_image;
+    if (/^(https?:)?\/\/|^\//.test(featured_image)) return featured_image; // the API already roots bare file names
     return `/news/news-uploads/${featured_image}`;
   },
 

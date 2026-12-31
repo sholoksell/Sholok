@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Maximize2, Mic, Minus, RotateCcw, Send, Square, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { listen, speakText, stopSpeaking } from "./voice";
 
 interface Product {
   id: number; name: string; image: string | null; category: string | null; brand: string | null;
@@ -13,6 +14,8 @@ interface Message {
   comparison?: { label: string; values: (string | null)[] }[] | null;
   provider?: string;
   private?: boolean;
+  photo?: string; // shown while the page is open, never saved
+  lang?: string;
 }
 interface Saved { messages: Message[]; prefs: Record<string, unknown>; lang: string }
 type Outgoing = { message?: string; image?: string; compareIds?: number[] };
@@ -28,8 +31,6 @@ const load = (): Saved => {
   } catch { /* nothing saved yet */ }
   return { messages: [], prefs: {}, lang: "auto" };
 };
-
-const SPEECH_LANG: Record<string, string> = { bn: "bn-BD", en: "en-US", hi: "hi-IN", ar: "ar-SA" };
 
 /** Phone photos are large; send a small JPEG and keep nothing. */
 async function shrink(file: File): Promise<string> {
@@ -61,11 +62,13 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
   const [minimized, setMinimized] = useState(false);
   const [listening, setListening] = useState(false);
   const [speak, setSpeak] = useState(false);
-  const [vision, setVision] = useState(false);
+  const [playing, setPlaying] = useState<number | null>(null);
+  const [looking, setLooking] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const recognition = useRef<any>(null);
+  const mic = useRef<ReturnType<typeof listen>>(null);
+  const inFlight = useRef(false);
   const generation = useRef(0);
 
   const { messages, lang } = saved;
@@ -74,19 +77,32 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
   const t = (en: string, bn: string) => (isBn ? bn : en);
 
   useEffect(() => {
-    try { localStorage.setItem(STORE, JSON.stringify({ ...saved, messages: saved.messages.slice(-30) })); } catch { /* storage full or blocked */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ ...saved, messages: saved.messages.slice(-30).map(({ photo, ...m }) => m) })); } catch { /* storage full or blocked */ }
   }, [saved]);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages.length, busy, failed, minimized]);
-  useEffect(() => {
-    fetch(`${API}/status`).then(r => r.json()).then(s => setVision(!!s.vision)).catch(() => setVision(false));
-    return () => { recognition.current?.abort(); window.speechSynthesis?.cancel(); };
-  }, []);
+  useEffect(() => () => { mic.current?.cancel(); stopSpeaking(); }, []);
+
+  const play = async (text: string, language: string, index: number) => {
+    mic.current?.stop();
+    setPlaying(index);
+    const result = await speakText(text, language, () => setPlaying(null));
+    if (result === "playing") return;
+    setPlaying(null);
+    setNotice(result === "unsupported"
+      ? t("Voice playback is not supported in this browser.", "এই ব্রাউজারে ভয়েস শোনানো যায় না।")
+      : language === "bn"
+        ? t("This device has no Bangla voice, so the reply cannot be read aloud. Edge or Android Chrome usually has one.", "এই ডিভাইসে বাংলা ভয়েস নেই, তাই উত্তর পড়ে শোনানো যাচ্ছে না। Edge বা Android Chrome-এ সাধারণত থাকে।")
+        : t("This device has no voice for this language.", "এই ডিভাইসে এই ভাষার ভয়েস নেই।"));
+  };
+  const hush = () => { stopSpeaking(); setPlaying(null); };
 
   const request = useCallback(async (out: Outgoing) => {
     const turn = ++generation.current;
+    inFlight.current = true;
     setBusy(true);
+    setLooking(!!out.image);
     setFailed(null);
     setNotice("");
     try {
@@ -100,31 +116,30 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
       const data = await res.json().catch(() => ({}));
       if (turn !== generation.current) return;
       if (!res.ok || typeof data.reply !== "string") throw new Error(data.message || "");
-      const answer: Message = { role: "assistant", content: data.reply, products: data.products, comparison: data.comparison, provider: data.provider, private: data.private };
+      const answer: Message = { role: "assistant", content: data.reply, products: data.products, comparison: data.comparison, provider: data.provider, private: data.private, lang: data.lang };
       setSaved(s => {
         const list = [...s.messages];
         // Order numbers and phone numbers are never kept in the browser or sent again.
         if (data.private && list.length) list[list.length - 1] = { role: "user", content: "🔒 Order lookup", private: true };
         return { ...s, prefs: data.prefs || s.prefs, messages: [...list, answer] };
       });
-      if (speak && window.speechSynthesis) {
-        const voice = new SpeechSynthesisUtterance(data.reply);
-        voice.lang = SPEECH_LANG[data.lang] || "en-US";
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(voice);
-      }
+      if (speak) play(data.reply, data.lang, saved.messages.length);
     } catch (error) {
       if (turn !== generation.current) return;
       const message = error instanceof Error ? error.message : "";
       setFailed({ error: message && !/fetch|abort|timed/i.test(message) ? message : t("Could not reach the assistant.", "সহকারীর সাথে সংযোগ হয়নি।"), retry: out });
     } finally {
-      if (turn === generation.current) setBusy(false);
+      if (turn === generation.current) { inFlight.current = false; setBusy(false); setLooking(false); }
     }
   }, [saved, speak, ui]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = (out: Outgoing, shown: string) => {
-    if (busy) return;
-    setSaved(s => ({ ...s, messages: [...s.messages, { role: "user", content: shown }] }));
+    if (inFlight.current) return;
+    inFlight.current = true;
+    mic.current?.cancel();
+    setListening(false);
+    hush();
+    setSaved(s => ({ ...s, messages: [...s.messages, { role: "user", content: shown, photo: out.image }] }));
     setPicked([]);
     request(out);
   };
@@ -136,23 +151,18 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
   };
 
   const toggleMic = () => {
-    if (listening) { recognition.current?.stop(); return; }
-    const Recognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!Recognition) {
-      setNotice(t("Voice input is not supported in this browser. Please type instead.", "এই ব্রাউজারে ভয়েস ইনপুট নেই। লিখে পাঠান।"));
-      return;
-    }
-    const r = new Recognition();
-    r.lang = SPEECH_LANG[ui];
-    r.interimResults = true;
-    r.onresult = (e: any) => setInput(Array.from(e.results).map((x: any) => x[0].transcript).join(" ").slice(0, 500));
-    r.onerror = (e: any) => setNotice(e.error === "not-allowed" || e.error === "service-not-allowed"
-      ? t("Microphone permission was denied. Allow it in your browser, or type instead.", "মাইক্রোফোনের অনুমতি নেই। ব্রাউজারে অনুমতি দিন অথবা লিখুন।")
-      : t("I could not hear that. Tap the mic to retry.", "শুনতে পাইনি। আবার মাইক চাপুন।"));
-    r.onend = () => setListening(false);
-    recognition.current = r;
+    if (listening) { mic.current?.stop(); return; }
+    hush();
     setNotice("");
-    try { r.start(); setListening(true); } catch { setListening(false); }
+    const errors = {
+      unsupported: t("Voice input is not supported in this browser. Please type instead.", "এই ব্রাউজারে ভয়েস ইনপুট নেই। লিখে পাঠান।"),
+      denied: t("Microphone is blocked or missing. Allow it in your browser, or type instead.", "মাইক্রোফোনের অনুমতি বা মাইক নেই। ব্রাউজারে অনুমতি দিন অথবা লিখুন।"),
+      nothing: t("I could not hear anything. Tap the mic to try again.", "কিছু শুনতে পাইনি। আবার মাইক চাপুন।"),
+      network: t("The browser's speech service is unreachable. Please type instead.", "ব্রাউজারের ভয়েস সার্ভিসে সংযোগ নেই। লিখে পাঠান।"),
+      failed: t("Voice input failed. Tap the mic to retry, or type.", "ভয়েস কাজ করেনি। আবার চেষ্টা করুন বা লিখুন।"),
+    };
+    mic.current = listen(ui, { text: setInput, error: e => setNotice(errors[e]), end: () => setListening(false) });
+    setListening(!!mic.current);
   };
 
   const pickImage = async (file?: File) => {
@@ -165,8 +175,12 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
 
   const clear = () => {
     generation.current += 1;
-    window.speechSynthesis?.cancel();
+    hush();
+    mic.current?.cancel();
+    setListening(false);
+    inFlight.current = false;
     setBusy(false);
+    setLooking(false);
     setFailed(null);
     setPicked([]);
     setSaved(s => ({ ...s, messages: [], prefs: {} }));
@@ -192,7 +206,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
         <select aria-label="Language" value={lang} onChange={e => setSaved(s => ({ ...s, lang: e.target.value }))} className="rounded-md bg-white/15 px-1 py-1 text-[11px] text-white outline-none [&>option]:text-black">
           <option value="auto">Auto</option><option value="bn">বাংলা</option><option value="en">English</option><option value="hi">हिन्दी</option><option value="ar">العربية</option>
         </select>
-        <button type="button" className={iconButton} aria-label={speak ? "Mute voice replies" : "Read replies aloud"} aria-pressed={speak} onClick={() => { window.speechSynthesis?.cancel(); setSpeak(v => !v); }}>
+        <button type="button" className={iconButton} aria-label={speak ? "Mute voice replies" : "Read replies aloud"} aria-pressed={speak} onClick={() => { hush(); setSpeak(v => !v); }}>
           {speak ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
         </button>
         <button type="button" className={iconButton} aria-label="Clear conversation" onClick={clear}><Trash2 className="h-4 w-4" /></button>
@@ -220,7 +234,20 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
             {messages.map((m, i) => (
               <div key={i} className={m.role === "user" ? "flex justify-end" : ""}>
                 <div className={m.role === "user" ? "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-[#5D0096] px-3 py-2 text-white" : "space-y-2"}>
-                  {m.role === "user" ? m.content : <p dir="auto" className="w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-muted px-3 py-2">{m.content}</p>}
+                  {m.role === "user" ? (
+                    <>
+                      {m.photo && <img src={m.photo} alt="" className="mb-1.5 max-h-32 rounded-lg" />}
+                      {m.content}
+                    </>
+                  ) : (
+                    <div className="flex items-end gap-1">
+                      <p dir="auto" className="w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-muted px-3 py-2">{m.content}</p>
+                      <button type="button" aria-label={playing === i ? "Stop voice" : "Play reply"} onClick={() => (playing === i ? hush() : play(m.content, m.lang || ui, i))}
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
+                        {playing === i ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  )}
 
                   {!m.comparison && m.products?.map(p => (
                     <article key={p.id} className="flex gap-2.5 rounded-xl border border-border bg-card p-2">
@@ -275,6 +302,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
               </div>
             ))}
 
+            {busy && looking && <p className="text-[11px] text-muted-foreground">{t("Looking through product photos…", "পণ্যের ছবির সাথে মিলিয়ে দেখছি…")}</p>}
             {busy && (
               <div role="status" aria-label={t("Typing", "লিখছে")} className="flex w-fit gap-1 rounded-2xl bg-muted px-3 py-3">
                 {[0, 150, 300].map(d => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d}ms` }} />)}
@@ -297,9 +325,8 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
 
           <form onSubmit={e => { e.preventDefault(); submit(); }} className="flex items-center gap-1 border-t border-border p-2">
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
-            <button type="button" aria-label={t("Search by photo", "ছবি দিয়ে খুঁজুন")} title={vision ? t("Search by photo", "ছবি দিয়ে খুঁজুন") : t("Photo search is unavailable right now", "ছবি দিয়ে খোঁজা এখন বন্ধ")}
-              onClick={() => (vision ? fileRef.current?.click() : setNotice(t("Photo search is not available right now. Please describe the product in words.", "এই মুহূর্তে ছবি দিয়ে খোঁজা যাচ্ছে না। পণ্যটি লিখে জানান।")))}
-              className={`rounded-lg p-2 hover:bg-muted ${vision ? "text-[#5D0096] dark:text-purple-300" : "text-muted-foreground/50"}`}>
+            <button type="button" aria-label={t("Search by photo", "ছবি দিয়ে খুঁজুন")} title={t("Search by photo", "ছবি দিয়ে খুঁজুন")} disabled={busy}
+              onClick={() => fileRef.current?.click()} className="rounded-lg p-2 text-[#5D0096] hover:bg-muted disabled:opacity-40 dark:text-purple-300">
               <ImagePlus className="h-5 w-5" />
             </button>
             <button type="button" aria-label={listening ? "Stop listening" : "Start voice input"} aria-pressed={listening} onClick={toggleMic}

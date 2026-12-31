@@ -6,7 +6,9 @@ Widget: `src/components/assistant/` (portal homepage). Tests: `node --test test/
 ## Keys (server `.env`, never in git)
 `GEMINI_API_KEY`, `GROQ_API_KEY`: run `bash deploy/set-ai-keys.sh` on the server.
 Use keys from accounts without billing. Without keys, product search, comparison, calculator,
-delivery charge, public policy and order status still work; free chat and photo search are off.
+delivery charge, public policy, order status and photo search still work; free chat is off.
+Photo search (`visual.js`) compares with the product photos in `uploads/`: it recognises the same
+photo and offers look-alikes, but does not name what is in an unrelated picture.
 
 ## Optional settings
 `ASSISTANT_PROVIDER_ORDER` (default `gemini,groq`), `ASSISTANT_GEMINI_MODEL`, `ASSISTANT_GROQ_MODEL`
