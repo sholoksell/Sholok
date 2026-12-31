@@ -191,7 +191,6 @@ function SideNewsItem({ article, language }: { article: NewsArticle; language: s
           <span className="truncate font-semibold" style={{ color: getCategoryColor(article.category_slug) }}>{article.category_name}</span>
           <span className="flex-shrink-0">·</span>
           <time dateTime={article.publish_at} className="flex-shrink-0">{safeDate(article.publish_at, language)}</time>
-          {time && <span className="flex-shrink-0 hidden sm:inline">· {time}</span>}
         </div>
       </div>
     </a>
