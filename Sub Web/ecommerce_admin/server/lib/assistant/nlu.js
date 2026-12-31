@@ -6,7 +6,7 @@ const normalizeDigits = s => String(s)
   .replace(/(\d),(?=\d)/g, '$1');
 
 /** Banglish written in Latin letters is answered in Bangla. */
-const BANGLISH_HINT = /\b(ami|amar|amake|apni|apnar|lagbe|chai|dekhan|dekhao|dekhaw|koto|takar|taka|moddhe|bhalo|valo|kichu|ache|nai|kothay|kivabe|kemon|dam|jonno|hobe|den|din)\b/i;
+const BANGLISH_HINT = /\b(ami|amar|amake|apni|apnar|lagbe|chai|dekhan|dekhao|dekhaw|koto|takar|moddhe|bhalo|valo|kichu|ache|nai|kothay|kivabe|kemon|dam|jonno|hobe|den|din)\b/i;
 
 function detectLanguage(text, chosen = 'auto') {
   if (['bn', 'en', 'hi', 'ar'].includes(chosen)) return chosen;

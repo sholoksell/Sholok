@@ -51,6 +51,11 @@ test('budgets in English, Bangla and Banglish', () => {
   assert.deepEqual([nlu.parseBudget('2000 to 3000 taka').min, nlu.parseBudget('2000 to 3000 taka').max], [2000, 3000]);
 });
 
+test('reply language follows the sentence, not the currency word', () => {
+  assert.equal(nlu.detectLanguage('Show me a lawn dress under 2500 taka'), 'en');
+  assert.equal(nlu.detectLanguage('3000 takar moddhe jama dekhan'), 'bn');
+});
+
 test('calculations are deterministic and do not eval', () => {
   assert.equal(nlu.calculate('15% of 2400').result, '360');
   assert.equal(nlu.calculate('20% discount on 2,500').result, '2,000');
