@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ImagePlus, Maximize2, Mic, Minus, RotateCcw, Send, Square, Trash2, Volume2, VolumeX, X, Pause, Play } from "lucide-react";
+import { Copy, Download, ThumbsDown, ThumbsUp, ImagePlus, Maximize2, Mic, Minus, RotateCcw, Send, Square, Trash2, Volume2, VolumeX, X, Pause, Play } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { listen, pauseSpeaking, resumeSpeaking, speakText, stopSpeaking } from "./voice";
 
@@ -17,6 +17,8 @@ interface Message {
   links?: { title: string; url: string }[];
   photo?: string; // shown while the page is open, never saved
   lang?: string;
+  suggestions?: string[];
+  helpful?: boolean;
 }
 interface Saved { messages: Message[]; prefs: Record<string, unknown>; lang: string }
 type Outgoing = { message?: string; image?: string; contextImage?: string; compareIds?: number[] };
@@ -53,6 +55,23 @@ function Picture({ src, alt }: { src: string | null; alt: string }) {
   return <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} className="h-20 w-16 shrink-0 rounded-lg bg-muted object-cover" />;
 }
 
+/** "## " lines are headings and https addresses are links; everything else is plain text. */
+function Answer({ text }: { text: string }) {
+  return (
+    <>
+      {text.split("\n").map((line, i) => (line.startsWith("## ")
+        ? <strong key={i} className="mt-1 block">{line.slice(3)}</strong>
+        : (
+          <span key={i} className="block min-h-[0.5em]">
+            {line.split(/(https:\/\/(?:[\w-]+\.)*sholok\.com\/[^\s]*)/).map((part, j) => (j % 2
+              ? <a key={j} href={part} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-[#5D0096] underline dark:text-purple-300">{part}</a>
+              : part))}
+          </span>
+        )))}
+    </>
+  );
+}
+
 export default function ChatPanel({ onClose }: { onClose: () => void }) {
   const { language } = useLanguage();
   const [saved, setSaved] = useState<Saved>(load);
@@ -73,6 +92,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
   const inFlight = useRef(false);
   const lastPhoto = useRef<string>(); // kept while the page is open, for follow-up questions
   const generation = useRef(0);
+  const abort = useRef<AbortController>();
 
   const { messages, lang } = saved;
   const ui = lang === "auto" ? (language === "BN" ? "bn" : "en") : lang;
@@ -86,6 +106,18 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages.length, busy, failed, minimized]);
   useEffect(() => () => { mic.current?.cancel(); stopSpeaking(); }, []);
+  // Another open tab cleared or changed the chat: follow it, so old messages are not written back.
+  useEffect(() => {
+    const sync = (e: StorageEvent) => {
+      if (e.key !== STORE || (e.newValue && JSON.parse(e.newValue).messages.length)) return;
+      generation.current += 1;
+      inFlight.current = false;
+      setBusy(false);
+      setSaved(s => (s.messages.length ? { ...s, messages: [], prefs: {} } : s));
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
 
   const play = async (text: string, language: string, index: number) => {
     mic.current?.stop();
@@ -114,18 +146,22 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     setLooking(!!out.image);
     setFailed(null);
     setNotice("");
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const history = saved.messages.filter(m => !m.private).slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 1500) }));
+      const control = new AbortController();
+      abort.current = control;
+      timer = setTimeout(() => control.abort(), 45000);
       const res = await fetch(API + "/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...out, history, prefs: saved.prefs, lang: saved.lang === "auto" && (out.image || out.compareIds) ? ui : saved.lang }),
-        signal: AbortSignal.timeout(45000),
+        signal: control.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (turn !== generation.current) return;
       if (!res.ok || typeof data.reply !== "string") throw new Error(data.message || "");
-      const answer: Message = { role: "assistant", content: data.reply, products: data.products, comparison: data.comparison, provider: data.provider, private: data.private, lang: data.lang, links: data.links };
+      const answer: Message = { role: "assistant", content: data.reply, products: data.products, comparison: data.comparison, provider: data.provider, private: data.private, lang: data.lang, links: data.links, suggestions: data.suggestions };
       setSaved(s => {
         const list = [...s.messages];
         // Order numbers and phone numbers are never kept in the browser or sent again.
@@ -138,6 +174,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
       const message = error instanceof Error ? error.message : "";
       setFailed({ error: message && !/fetch|abort|timed/i.test(message) ? message : t("Could not reach the assistant.", "সহকারীর সাথে সংযোগ হয়নি।"), retry: out });
     } finally {
+      clearTimeout(timer);
       if (turn === generation.current) { inFlight.current = false; setBusy(false); setLooking(false); }
     }
   }, [saved, speak, ui]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -190,7 +227,10 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
 
   const clear = () => {
     generation.current += 1;
+    abort.current?.abort();
     lastPhoto.current = undefined;
+    setInput("");
+    setNotice("");
     hush();
     mic.current?.cancel();
     setListening(false);
@@ -200,7 +240,34 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     setFailed(null);
     setPicked([]);
     setSaved(s => ({ ...s, messages: [], prefs: {} }));
+    try { localStorage.removeItem(STORE); } catch { /* blocked */ }
   };
+
+  const copy = (text: string) => navigator.clipboard?.writeText(text)
+    .then(() => setNotice(t("Copied.", "কপি হয়েছে।")), () => setNotice(t("Copy is blocked in this browser.", "এই ব্রাউজারে কপি করা যায়নি।")));
+  const rate = (index: number, helpful: boolean) => {
+    setSaved(s => ({ ...s, messages: s.messages.map((m, i) => (i === index ? { ...m, helpful } : m)) }));
+    fetch(API + "/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ helpful }) }).catch(() => undefined);
+    setNotice(t("Thanks for the feedback.", "মতামতের জন্য ধন্যবাদ।"));
+  };
+  const download = () => {
+    const text = messages.filter(m => !m.private).map(m => [
+      `${m.role === "user" ? t("You", "আপনি") : "Sholok Suggestion"}: ${m.content}`,
+      ...(m.products || []).map(p => `  - ${p.name} — ${money(p.price)} — ${p.url}`),
+      ...(m.links || []).map(l => `  - ${l.title}: ${l.url}`),
+    ].join("\n")).join("\n\n");
+    const href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = "sholok-chat.txt";
+    a.click();
+    URL.revokeObjectURL(href);
+  };
+  const viewed = (id: number) => setSaved(s => ({ ...s, prefs: { ...s.prefs, viewed: [id, ...((s.prefs.viewed as number[]) || []).filter(x => x !== id)].slice(0, 8) } }));
+  const last = messages[messages.length - 1];
+  const quick = !busy && last?.role === "assistant"
+    ? [...(last.suggestions || []), ...(((saved.prefs.viewed as number[]) || []).length ? [t("Recently viewed", "সম্প্রতি দেখা")] : [])]
+    : [];
 
   const chips = isBn
     ? [["পণ্য খুঁজুন", "সব পণ্য দেখান"], ["৩০০০ টাকার মধ্যে", "৩০০০ টাকার মধ্যে পণ্য দেখান"], ["ছাড় দেখুন", "ছাড়ের পণ্য দেখান"], ["উপহার বাছাই", "উপহারের জন্য পণ্য দেখান"], ["ডেলিভারি চার্জ", "ডেলিভারি চার্জ কত?"], ["অর্ডার ট্র্যাক", "অর্ডার ট্র্যাক করতে চাই"]]
@@ -225,6 +292,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
         <button type="button" className={iconButton} aria-label={speak ? "Mute voice replies" : "Read replies aloud"} aria-pressed={speak} onClick={() => { hush(); setSpeak(v => !v); }}>
           {speak ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
         </button>
+        {messages.length > 0 && <button type="button" className={iconButton} aria-label="Download conversation" title={t("Download conversation", "কথোপকথন ডাউনলোড")} onClick={download}><Download className="h-4 w-4" /></button>}
         <button type="button" className={iconButton} aria-label="Clear conversation" onClick={clear}><Trash2 className="h-4 w-4" /></button>
         <button type="button" className={iconButton} aria-label={minimized ? "Restore chat" : "Minimize chat"} onClick={() => setMinimized(v => !v)}>
           {minimized ? <Maximize2 className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
@@ -257,7 +325,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
                     </>
                   ) : (
                     <div className="flex items-end gap-1">
-                      <p dir="auto" className="w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-muted px-3 py-2">{m.content}</p>
+                      <p dir="auto" className="w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-muted px-3 py-2"><Answer text={m.content} /></p>
                       <button type="button" aria-label={playing === i ? "Stop voice" : "Play reply"} onClick={() => (playing === i ? hush() : play(m.content, m.lang || ui, i))}
                         className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
                         {playing === i ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -267,6 +335,14 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
                           {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                         </button>
                       )}
+                    </div>
+                  )}
+
+                  {m.role === "assistant" && (
+                    <div className="flex gap-0.5 text-muted-foreground">
+                      <button type="button" aria-label="Copy answer" title={t("Copy", "কপি")} onClick={() => copy(m.content)} className="rounded p-1 hover:bg-muted"><Copy className="h-3 w-3" /></button>
+                      <button type="button" aria-label="Helpful" title={t("Helpful", "কাজে লেগেছে")} aria-pressed={m.helpful === true} disabled={m.helpful !== undefined} onClick={() => rate(i, true)} className={`rounded p-1 hover:bg-muted ${m.helpful === true ? "text-[#5D0096]" : ""}`}><ThumbsUp className="h-3 w-3" /></button>
+                      <button type="button" aria-label="Not helpful" title={t("Not helpful", "কাজে লাগেনি")} aria-pressed={m.helpful === false} disabled={m.helpful !== undefined} onClick={() => rate(i, false)} className={`rounded p-1 hover:bg-muted ${m.helpful === false ? "text-red-500" : ""}`}><ThumbsDown className="h-3 w-3" /></button>
                     </div>
                   )}
 
@@ -292,7 +368,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
                           {p.category && ` · ${p.category}`}{p.brand && ` · ${p.brand}`}
                         </p>
                         <div className="mt-1 flex items-center justify-between">
-                          <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-[11.5px] font-bold text-[#5D0096] underline-offset-2 hover:underline dark:text-purple-300">{t("View details", "বিস্তারিত দেখুন")}</a>
+                          <a href={p.url} target="_blank" rel="noopener noreferrer" onClick={() => viewed(p.id)} className="text-[11.5px] font-bold text-[#5D0096] underline-offset-2 hover:underline dark:text-purple-300">{t("View details", "বিস্তারিত দেখুন")}</a>
                           <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
                             <input type="checkbox" checked={picked.includes(p.id)} disabled={!picked.includes(p.id) && picked.length >= 4}
                               onChange={() => setPicked(v => (v.includes(p.id) ? v.filter(x => x !== p.id) : [...v, p.id]))} />
@@ -330,6 +406,12 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
             ))}
+
+            {quick.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {quick.map(q => <button key={q} type="button" onClick={() => submit(q)} className="rounded-full border border-[#5D0096]/30 px-3 py-1.5 text-xs hover:bg-accent">{q}</button>)}
+              </div>
+            )}
 
             {busy && looking && <p className="text-[11px] text-muted-foreground">{t("Looking through product photos…", "পণ্যের ছবির সাথে মিলিয়ে দেখছি…")}</p>}
             {busy && (

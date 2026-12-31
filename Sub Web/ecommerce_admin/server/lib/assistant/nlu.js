@@ -5,15 +5,23 @@ const normalizeDigits = s => String(s)
   .replace(/[০-৯]/g, d => BN_DIGITS.indexOf(d))
   .replace(/(\d),(?=\d)/g, '$1');
 
-/** Banglish written in Latin letters is answered in Bangla. */
-const BANGLISH_HINT = /\b(ami|amar|amake|apni|apnar|lagbe|chai|dekhan|dekhao|dekhaw|koto|takar|moddhe|bhalo|valo|kichu|ache|nai|kothay|kivabe|kemon|dam|jonno|hobe|den|din)\b/i;
+/** Banglish written in Latin letters is answered in Bangla. Includes common short and loose spellings. */
+const BANGLISH = 'ami amar amake amk amr apni apnar tumi tomar lagbe lgbe lagto chai chaii chaichi dekhan dekhao dekhaw dekhi dekhte dekhaben koto kto koy koyta taka takar tk moddhe modde vitore bhitore niche upore bhalo bhlo valo vlo kichu kisu ache ase asey ace nai nei naki kothay kothai kivabe kibhabe kemne kmne kemon kmon keno dam daam damer jonno jnno jonne hobe hbe hoy hoyeche den din dao daw dewa diben dibo bolo bolen bolun blen blun koro korun korbo korte korbe korechi kore krbo krte pabo paba pawa paoa jabe jbe jay kinbo kinte kena eta eita etar etir oita ota otar ei oi konta konti kon kar kobe kokhon ekta akta ektu sosta shosta kom beshi besi ferot somporke shomporke bistarito bistarit janao janan jante janben pathao pathaben shathe sathe theke porjonto arekta onno onnano gulo gula ta ti er r';
+const BANGLISH_WORDS = new Set(BANGLISH.split(' ').filter(w => !['taka', 'tk', 'er', 'r', 'ta', 'ti', 'din', 'den', 'ace', 'kar', 'ase'].includes(w)));
+const ENGLISH = /\b(what|who|why|how|when|where|which|is|are|was|do|does|can|could|would|should|the|an|of|for|with|my|me|you|i|show|find|give|tell|please|want|need|under|price|write|translate|compare|recommend|explain)\b/i;
 
-function detectLanguage(text, chosen = 'auto') {
+/** `previous` keeps the conversation's language when a message ("lawn", "2?") does not show one. */
+function detectLanguage(text, chosen = 'auto', previous = null) {
   if (['bn', 'en', 'hi', 'ar'].includes(chosen)) return chosen;
+  if (/\b(in english|reply english|english please)\b|ইংরেজিতে (বলো|বলুন|লিখো)|english e (bolo|bolun)/i.test(text)) return 'en';
   if (/[\u0980-\u09FF]/.test(text)) return 'bn';
   if (/[\u0900-\u097F]/.test(text)) return 'hi';
   if (/[\u0600-\u06FF]/.test(text)) return 'ar';
-  return BANGLISH_HINT.test(text) ? 'bn' : 'en';
+  const found = String(text).toLowerCase().match(/[a-z]+/g) || [];
+  const banglish = found.filter(w => BANGLISH_WORDS.has(w)).length;
+  if (banglish) return 'bn';
+  if (ENGLISH.test(text)) return 'en';
+  return previous === 'bn' ? 'bn' : 'en';
 }
 
 const UNIT = { k: 1e3, thousand: 1e3, hajar: 1e3, hazar: 1e3, হাজার: 1e3, lakh: 1e5, lac: 1e5, লাখ: 1e5, লক্ষ: 1e5 };
@@ -99,7 +107,7 @@ const STOPWORDS = new Set(('a an the i me my we you your it is are am be of for 
   + 'available availability stock gift student students what which how much many do does have has there this that these those cheap cheapest '
   + 'all more other others another everything also just only sob shob সব আরও explain why tell about who when where '
   + 'ami amar amake apni ekta akta kichu lagbe chai dekhan dekhao dekhaw den din jonno moddhe modde koto dam bhalo valo ache ki hobe takar er theke niche vitore '
-  + 'আমি আমার আমাকে আপনি একটা একটি কিছু লাগবে চাই দেখান দেখাও দিন জন্য মধ্যে কত দাম ভালো আছে কি কী হবে টাকা টাকার এর থেকে নিচে পণ্য প্রোডাক্ট ছাড় অফার বাজেট হাজার লাখ').split(' '));
+  + BANGLISH + ' details detail bolte link stock size color colour warranty review reviews rating similar alternative spec specification feature features ' + 'আমি আমার আমাকে আপনি একটা একটি কিছু লাগবে চাই দেখান দেখাও দিন জন্য মধ্যে কত দাম ভালো আছে কি কী হবে টাকা টাকার এর থেকে নিচে পণ্য প্রোডাক্ট ছাড় অফার বাজেট হাজার লাখ').split(' '));
 
 function analyzeQuery(text) {
   const budget = parseBudget(text);

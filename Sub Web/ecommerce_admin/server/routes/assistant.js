@@ -60,6 +60,16 @@ const handle = createAgent({ db, catalog, providers, visual, web });
     });
   });
 
+  const ids = list => (Array.isArray(list) ? list : []).map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 8);
+
+  /** Only the rating is logged: no message text, address or account. */
+  router.post('/feedback', (req, res) => {
+    const ip = req.headers['x-real-ip'] || req.ip;
+    if (limit(ip, 'minute')) return res.status(429).json({ message: 'Too many requests.' });
+    console.log(`assistant feedback: ${req.body?.helpful === true ? 'helpful' : 'not helpful'}`);
+    res.json({ ok: true });
+  });
+
   router.post('/chat', async (req, res) => {
     const ip = req.headers['x-real-ip'] || req.ip;
     const body = req.body || {};
@@ -79,7 +89,9 @@ const handle = createAgent({ db, catalog, providers, visual, web });
       .filter(h => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
       .map(h => ({ role: h.role, content: h.content.slice(0, 1500) }));
     const prefs = body.prefs && typeof body.prefs === 'object'
-      ? { budgetMax: Number(body.prefs.budgetMax) || undefined, budgetMin: Number(body.prefs.budgetMin) || undefined, topic: String(body.prefs.topic || '').slice(0, 60) }
+      ? { budgetMax: Number(body.prefs.budgetMax) || undefined, budgetMin: Number(body.prefs.budgetMin) || undefined, topic: String(body.prefs.topic || '').slice(0, 60),
+          lang: ['bn', 'en'].includes(body.prefs.lang) ? body.prefs.lang : undefined,
+          seen: ids(body.prefs.seen), viewed: ids(body.prefs.viewed), focus: ids([body.prefs.focus])[0] }
       : {};
 
     active += 1;

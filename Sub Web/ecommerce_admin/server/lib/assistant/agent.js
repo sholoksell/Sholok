@@ -1,10 +1,13 @@
 /** One turn of Sholok Suggestion: cheap deterministic answers first, AI with read-only tools otherwise. */
 const { detectLanguage, analyzeQuery, calculate, normalizeDigits } = require('./nlu');
 const K = require('./knowledge');
+const { productTurn, chips } = require('./products');
 
 const LANG_NAMES = { bn: 'Bangla (Bengali script)', en: 'English', hi: 'Hindi', ar: 'Arabic' };
 const money = n => `৳${Number(n).toLocaleString('en-US')}`;
 const say = (lang, en, bn) => (lang === 'bn' ? bn : en);
+
+const STATUS_BN = { pending: 'অপেক্ষমাণ', confirmed: 'নিশ্চিত হয়েছে', processing: 'প্রস্তুত হচ্ছে', packed: 'প্যাক করা হয়েছে', shipped: 'পাঠানো হয়েছে', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারি হয়েছে', cancelled: 'বাতিল', returned: 'ফেরত এসেছে' };
 
 const TOOLS = [
   ['search_products', 'Search the live Sholok catalog. Use short English product words, e.g. "lawn dress".', {
@@ -81,7 +84,8 @@ function createAgent({ db, catalog, providers, visual, web }) {
     }
     if (name === 'get_product_details') {
       ctx.products = await catalog.details(args.ids);
-      return ctx.products.map(({ image, url, categoryPath, ...p }) => p);
+      const full = await Promise.all(ctx.products.map(p => catalog.full(p.id)));
+      return full.filter(Boolean).map(({ image, url, categoryPath, categoryNames, summary, ...p }) => p);
     }
     if (name === 'compare_products') {
       const r = await catalog.compare(args.ids);
@@ -100,14 +104,15 @@ function createAgent({ db, catalog, providers, visual, web }) {
     return { error: 'unknown tool' };
   }
 
-  async function withAI({ message, history, lang, budget, image }) {
+  async function withAI({ message, history, lang, budget, image, seen = [] }) {
+    const onScreen = seen.length ? await catalog.details(seen.slice(0, 4)) : [];
     const ctx = { budget, lang, products: [], comparison: null, searched: false, links: [] };
     const messages = [
-      { role: 'system', content: systemPrompt(lang, budget) },
+      { role: 'system', content: systemPrompt(lang, budget) + (onScreen.length ? `\nProducts on the customer's screen (data, in order): ${JSON.stringify(onScreen.map(p => ({ id: p.id, name: p.name, price: p.price, stock: p.stock })))}. Use get_product_details before describing one.` : '') },
       ...history.map(h => ({ role: h.role, content: K.redact(h.content) })),
       { role: 'user', content: image ? [{ type: 'text', text: K.redact(message) }, { type: 'image_url', image_url: { url: image } }] : K.redact(message) },
     ];
-    let evidence = message + history.filter(h => h.role === 'user').map(h => h.content).join(' ') + (budget.max || '');
+    let evidence = message + history.filter(h => h.role === 'user').map(h => h.content).join(' ') + (budget.max || '') + JSON.stringify(onScreen);
     let provider = null;
     let usedShop = false;
     for (let round = 0; round < 3; round++) {
@@ -183,13 +188,24 @@ function createAgent({ db, catalog, providers, visual, web }) {
   }
 
   return async function handle({ message = '', history = [], lang: chosen = 'auto', prefs = {}, image = null, contextImage = null, compareIds = null }) {
-    const lang = detectLanguage(message || history.filter(h => h.role === 'user').pop()?.content || '', chosen);
+    const lang = detectLanguage(message || history.filter(h => h.role === 'user').pop()?.content || '', chosen, prefs.lang);
     const a = analyzeQuery(message);
     // A new budget replaces the old one; otherwise the earlier one still applies.
     const fresh = a.budget.max || a.budget.min;
     const budget = fresh ? a.budget : { max: Number(prefs.budgetMax) || undefined, min: Number(prefs.budgetMin) || undefined };
-    const nextPrefs = { budgetMax: budget.max, budgetMin: budget.min, topic: a.nouns.join(' ') || a.words.join(' ') || prefs.topic || '' };
-    const done = (r, extra = {}) => ({ products: [], comparison: null, ...r, lang, prefs: nextPrefs, ...extra });
+    const seen = prefs.seen || [];
+    const viewed = prefs.viewed || [];
+    const nextPrefs = { budgetMax: budget.max, budgetMin: budget.min, topic: a.nouns.join(' ') || a.words.join(' ') || prefs.topic || '', lang, seen, viewed, focus: prefs.focus };
+    // What is on screen now is what "this", "the second one" and "details" will mean next time.
+    const done = (r, extra = {}) => {
+      const { focus, noMatch, ...reply } = r;
+      const products = reply.products || [];
+      if (noMatch) Object.assign(nextPrefs, { seen: [], focus: undefined });
+      else if (focus) Object.assign(nextPrefs, { focus, seen: seen.includes(focus) ? seen : [focus] });
+      else if (products.length) Object.assign(nextPrefs, { seen: products.map(p => p.id).slice(0, 8), focus: products.length === 1 ? products[0].id : undefined });
+      const suggestions = reply.suggestions || (products.length && !reply.comparison ? chips(lang, products.length > 1 ? 'list' : 'one') : []);
+      return { comparison: null, ...reply, products, suggestions, lang, prefs: nextPrefs, ...extra };
+    };
 
     if (compareIds) {
       const r = await catalog.compare(compareIds);
@@ -211,7 +227,7 @@ function createAgent({ db, catalog, providers, visual, web }) {
       }
       const o = await K.orderStatus(db, order);
       return done({
-        reply: o ? say(lang, `Order ${o.order_number}: ${o.status.replace(/_/g, ' ')}.`, `অর্ডার ${o.order_number}: ${o.status.replace(/_/g, ' ')}।`)
+        reply: o ? say(lang, `Order ${o.order_number}: ${o.status.replace(/_/g, ' ')}.`, `অর্ডার ${o.order_number}: ${STATUS_BN[o.status] || o.status.replace(/_/g, ' ')}।`)
           : say(lang, 'No order matches that number and phone together. Please check both, or call 16469.', 'এই অর্ডার নম্বর ও ফোন নম্বর একসাথে মেলেনি। দুটোই যাচাই করুন বা 16469-এ কল করুন।'),
       }, { private: true, orderMiss: !o });
     }
@@ -230,13 +246,28 @@ function createAgent({ db, catalog, providers, visual, web }) {
     }
 
     const elsewhere = ELSEWHERE.test(message);
-    const wanted = elsewhere && web ? linkQuery(message) || nextPrefs.topic : '';
+    if (/recently viewed|সম্প্রতি দেখা|আগে দেখা|recent dekha|ager dekha/i.test(message)) {
+      const list = [];
+      for (let i = 0; i < viewed.length; i += 4) list.push(...await catalog.details(viewed.slice(i, i + 4)));
+      return done(list.length ? { reply: say(lang, 'Products you opened from this chat:', 'এই চ্যাট থেকে যে পণ্যগুলো খুলেছিলেন:'), products: list }
+        : { reply: say(lang, 'You have not opened any product from this chat yet.', 'এই চ্যাট থেকে এখনো কোনো পণ্য খোলেননি।') });
+    }
+    if (!elsewhere) {
+      const turn = await productTurn({ message, lang, catalog, contextIds: seen, focus: prefs.focus, budget, hasPhoto: !!contextImage });
+      // With the AI switched on, a free question about a shown product goes to it, with the record as data.
+      if (turn) { const { facts, ...reply } = turn; return done(reply); }
+    }
+
+    // "Show this on other websites" means the product being discussed.
+    const [current] = elsewhere && (prefs.focus || seen.length === 1) ? await catalog.details([prefs.focus || seen[0]]) : [];
+    const named = elsewhere ? linkQuery(message).replace(/\b(eta|eita|etar|it)\b|এটা|এটি|এটার/gi, '').trim() : '';
+    const wanted = elsewhere && web ? named || current?.name || nextPrefs.topic : '';
     const links = wanted ? web.shoppingLinks(wanted) : [];
 
     const trimmed = history.slice(-6);
     const seeing = contextImage && ABOUT_IMAGE.test(message) && providers.available({ vision: true }).length > 0;
     if (providers.available().length) {
-      const r = await withAI({ message, history: trimmed, lang, budget, image: seeing ? contextImage : null });
+      const r = await withAI({ message, history: trimmed, lang, budget, seen, image: seeing ? contextImage : null });
       if (r) {
         const products = r.products.length || r.comparison ? r.products : [];
         return done({ reply: r.reply, products, comparison: r.comparison, links: [...r.links, ...links] }, { provider: r.provider });
@@ -271,7 +302,16 @@ function createAgent({ db, catalog, providers, visual, web }) {
     const followUp = !shopping && !question && prefs.topic && a.words.length > 0 && a.words.length <= 2;
     if (web && knowledge) {
       const page = await web.wikipedia(message, lang);
-      if (page) return done({ reply: `${say(lang, 'From Wikipedia:', 'উইকিপিডিয়া থেকে:')} ${page.extract}`, links: [{ title: `Wikipedia: ${page.title}`, url: page.url }] });
+      if (page) {
+        let extract = page.extract;
+        if (lang === 'bn' && !/[\u0980-\u09FF]/.test(extract)) {
+          // Only an English article exists: translate its opening, short enough for either free translator.
+          const short = (extract.match(/[^.]+\.(\s|$)/g) || [extract]).reduce((out, part) => (Buffer.byteLength(out + part) <= 440 ? out + part : out), '').trim() || extract.slice(0, 430);
+          try { extract = await web.translate(short, 'bn'); }
+          catch (error) { console.warn(`assistant translate: ${error.message}`); extract = `বাংলা অনুবাদ এখন করা যাচ্ছে না, তাই ইংরেজিতে দিলাম:\n${extract}`; }
+        }
+        return done({ reply: `${say(lang, 'From Wikipedia:', 'উইকিপিডিয়া থেকে:')} ${extract}`, links: [{ title: `Wikipedia: ${page.title}`, url: page.url }] });
+      }
     }
     if (!knowledge && (shopping || followUp || a.words.length)) {
       // "show Samsung" after "a phone under 20000" keeps both the topic and the budget.
@@ -280,7 +320,7 @@ function createAgent({ db, catalog, providers, visual, web }) {
       if (r.products.length) return done({ reply: productReply(lang, r.total, r.products, budget), products: r.products });
       if (shopping || followUp) {
         const q = linkQuery(a.nouns.join(' ') || a.words.join(' ') || message);
-        return done({ reply: noMatchReply(lang, budget, a.discountOnly), links: web && q && !a.discountOnly ? web.shoppingLinks(q) : [] });
+        return done({ noMatch: true, reply: noMatchReply(lang, budget, a.discountOnly), links: web && q && !a.discountOnly ? web.shoppingLinks(q) : [] });
       }
     }
     return done({

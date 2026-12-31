@@ -216,3 +216,37 @@ test('universal assistant: knowledge, translation, other sites, photo follow-up'
 test('the assistant only ever reads', () => {
   assert.ok(queries.every(q => /^\s*SELECT/i.test(q)), 'no writes');
 });
+
+test('Banglish is answered in Bangla, English stays English', () => {
+  for (const m of ['amar ekta phone lagbe', 'ei product er dam koto?', 'details bolo', 'order kivabe korbo?', 'eta ki stock e ache', 'vlo lawn dekhao',
+    'ferot dewa jabe?', 'dhaka te delivery charge koto', 'kom dame kichu ase?', 'size ki ki ache', 'amk ekta jama dekhan', 'warranty ache naki']) {
+    assert.equal(nlu.detectLanguage(m), 'bn', m);
+  }
+  for (const m of ['Show me a lawn dress under 2500 taka', 'What is the price of this?', 'How do I order?', 'translate in english: ami bhalo achi please']) {
+    assert.equal(nlu.detectLanguage(m), 'en', m);
+  }
+  assert.equal(nlu.detectLanguage('lawn', 'auto', 'bn'), 'bn');
+});
+
+test('follow-up questions are answered from the record of the product on screen', async () => {
+  const list = await agent({ message: 'lawn dekhan' });
+  assert.ok(list.products.length > 1);
+  assert.deepEqual(list.prefs.seen, list.products.map(p => p.id));
+  const which = await agent({ message: 'details bolo', prefs: list.prefs });
+  assert.match(which.reply, /কোনটির/);
+  const first = await agent({ message: '১ নম্বরটার বিস্তারিত বলো', prefs: list.prefs });
+  assert.equal(first.prefs.focus, list.products[0].id);
+  assert.match(first.reply, /যে তথ্য দেওয়া নেই/);
+  assert.ok(first.reply.includes(list.products[0].url));
+  const price = await agent({ message: 'eta koto taka, dam bolo', prefs: first.prefs });
+  assert.equal(price.products[0].id, list.products[0].id);
+  const english = await agent({ message: 'Is it in stock?', prefs: first.prefs });
+  assert.match(english.reply, /stock/i);
+  const none = await agent({ message: 'amar ekta phone lagbe', prefs: first.prefs });
+  assert.deepEqual(none.prefs.seen, []);
+  assert.match((await agent({ message: 'ei product er dam koto?', prefs: none.prefs })).reply, /কোন পণ্য/);
+});
+
+test('one typing mistake still finds the product', async () => {
+  assert.deepEqual((await catalog.search({ query: 'suprme' })).products.map(p => p.id), [2]);
+});

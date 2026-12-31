@@ -9,12 +9,24 @@ const UPLOADS = path.join(__dirname, '..', '..', 'uploads');
 const VISIBLE = `p.status IN ('active','published') AND p.approval_status = 'approved'
   AND p.visibility = 'visible' AND p.deleted_at IS NULL AND p.regular_price > 0`;
 
+/** Description HTML as separate lines, one per paragraph or bullet. */
+const lines = html => String(html || '').split(/<\/(?:p|li|h\d|div)>|<br\s*\/?>|\n/i).map(part => plain(part)).filter(Boolean).slice(0, 20);
+
 const plain = html => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim();
+
+/** True when the words differ by one added, dropped, changed or swapped letter. */
+function oneEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)
+    || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
 
 function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
   async function rows(ids) {
     const [products] = await db.query(
-      `SELECT p.id, p.name, p.name_bn, p.slug, p.short_description, p.description, p.category_id, p.brand_id, p.vendor_id,
+      `SELECT p.id, p.name, p.name_bn, p.slug, p.short_description, p.description, p.short_description_bn, p.description_bn, p.weight_kg, p.category_id, p.brand_id, p.vendor_id,
               p.regular_price, p.sale_price, p.stock, p.thumbnail, p.featured, b.name AS brand_name
        FROM products p LEFT JOIN brands b ON b.id = p.brand_id
        WHERE ${VISIBLE} ${ids ? 'AND p.id IN (?)' : ''} ORDER BY p.created_at DESC LIMIT 2000`, ids ? [ids] : []);
@@ -87,6 +99,13 @@ function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
       return { p, text, nounHit, wordHit, audienceHit, score: nounHit.length * 10 + wordHit.length * 3 + audienceHit.length + (p.stock > 0 ? 0.5 : 0) };
     });
 
+    // One typing mistake in a longer word ("chrizma", "embroiderd") still finds the product.
+    if (!a.nouns.length && a.words.length && !scored.some(s => s.wordHit.length)) {
+      const vocabulary = [...new Set(scored.flatMap(s => s.text.match(/[a-z]{4,}/g) || []))];
+      const fixed = a.words.map(w => (w.length >= 4 && vocabulary.find(v => oneEdit(w, v))) || w);
+      for (const s of scored) { s.wordHit = fixed.filter(w => s.text.includes(w)); s.score += s.wordHit.length * 3; }
+    }
+
     if (a.nouns.length) scored = scored.filter(s => s.nounHit.length);
     else if (a.words.length) scored = scored.filter(s => s.wordHit.length);
     if (a.audience.length) scored = scored.filter(s => s.audienceHit.length);
@@ -137,6 +156,46 @@ function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
     };
   }
 
+  /** Everything recorded about one product, for explaining it. */
+  async function full(id) {
+    const [card] = await details([id]);
+    if (!card) return null;
+    const [[row], map, [variants], [reviews]] = await Promise.all([
+      rows([card.id]), categoryMap(),
+      db.query('SELECT name, price, sale_price, stock FROM product_variants WHERE product_id IN (?)', [[card.id]]),
+      db.query("SELECT rating, comment FROM reviews WHERE status = 'approved' AND product_id IN (?) ORDER BY created_at DESC LIMIT 50", [[card.id]]),
+    ]);
+    const categoryNames = [];
+    for (let c = map.get(row.category_id), depth = 0; c && depth < 6; c = map.get(c.parent_id), depth++) categoryNames.unshift({ name: c.name, bn: c.name_bn || null });
+    return {
+      ...card, categoryNames,
+      details: lines(row.description || row.short_description),
+      detailsBn: lines(row.description_bn || row.short_description_bn),
+      weightKg: Number(row.weight_kg) || null,
+      variants: (variants || []).map(v => ({ name: v.name, price: Number(v.sale_price || v.price) || null, stock: v.stock })),
+      reviewCount: (reviews || []).length,
+      rating: (reviews || []).length ? (reviews.reduce((n, r) => n + Number(r.rating), 0) / reviews.length).toFixed(1) : null,
+      reviews: (reviews || []).map(r => plain(r.comment).slice(0, 160)).filter(Boolean).slice(0, 3),
+    };
+  }
+
+  /** Other in-stock products in the same category (then its parent), cheapest first. */
+  async function similar(id, { cheaper = false, limit = 4 } = {}) {
+    const [products, map] = await Promise.all([rows(), categoryMap()]);
+    const own = products.find(p => p.id === Number(id));
+    if (!own) return [];
+    const others = products.filter(p => p.id !== own.id && p.stock > 0);
+    let near = others.filter(p => p.category_id === own.category_id);
+    const parent = map.get(own.category_id)?.parent_id;
+    if (!near.length && parent) near = others.filter(p => map.get(p.category_id)?.parent_id === parent);
+    let found = await cards(near, map);
+    if (cheaper) {
+      const [base] = await cards([own], map);
+      found = found.filter(c => c.price < base.price);
+    }
+    return found.sort((x, y) => x.price - y.price).slice(0, limit);
+  }
+
   /** Categories that currently have something to buy. */
   async function categories() {
     const [products, map] = await Promise.all([rows(), categoryMap()]);
@@ -166,7 +225,7 @@ function createCatalog({ db, priceLines, fileExists = fs.existsSync }) {
     });
   }
 
-  return { search, details, compare, categories, photos };
+  return { search, details, full, similar, compare, categories, photos };
 }
 
 module.exports = { createCatalog, SHOP_URL };
