@@ -130,7 +130,7 @@ export default function ArticlePage() {
               ) : (
                 <span className="badge-category">{article.category_name}</span>
               )}
-              {article.is_featured && !article.is_breaking && (
+              {!!article.is_featured && !article.is_breaking && (
                 <span className="badge-category">{t('sections.featured')}</span>
               )}
             </div>
