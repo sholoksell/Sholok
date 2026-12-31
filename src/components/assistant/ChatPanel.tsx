@@ -273,7 +273,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     ? [["পণ্য খুঁজুন", "সব পণ্য দেখান"], ["৩০০০ টাকার মধ্যে", "৩০০০ টাকার মধ্যে পণ্য দেখান"], ["ছাড় দেখুন", "ছাড়ের পণ্য দেখান"], ["উপহার বাছাই", "উপহারের জন্য পণ্য দেখান"], ["ডেলিভারি চার্জ", "ডেলিভারি চার্জ কত?"], ["অর্ডার ট্র্যাক", "অর্ডার ট্র্যাক করতে চাই"]]
     : [["Find products", "Show me all products"], ["Under ৳3,000", "Recommend products under 3000 taka"], ["Discounts", "Show products with discounts"], ["Gift ideas", "Help me choose a gift"], ["Delivery charge", "Calculate delivery charge"], ["Track order", "Track my order"]];
 
-  const iconButton = "rounded-lg p-1.5 hover:bg-white/15";
+  const iconButton = "rounded-lg p-1 hover:bg-white/15 sm:p-1.5";
 
   return (
     <section
@@ -281,7 +281,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
       aria-label="Sholok Suggestion"
       className={`fixed bottom-0 right-0 z-[1100] flex w-full flex-col overflow-hidden border border-border bg-background text-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-4 sm:bottom-4 sm:right-4 sm:w-[390px] sm:rounded-2xl rounded-t-2xl print:hidden ${minimized ? "" : "h-[85dvh] sm:h-[min(640px,calc(100dvh-2rem))]"}`}
     >
-      <header className="flex items-center gap-2 bg-[#5D0096] px-3 py-2.5 text-white">
+      <header className="flex items-center gap-1 sm:gap-2 bg-[#5D0096] px-3 py-2.5 text-white">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-bold">Sholok Suggestion</h2>
           <p className="truncate text-[11px] opacity-80">{t("AI shopping assistant", "AI শপিং সহকারী")}</p>
