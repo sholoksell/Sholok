@@ -370,7 +370,9 @@ function createAgent({ db, catalog, providers, visual, web }) {
       if (r.products.length) return done({ reply: productReply(lang, r.total, r.products, budget), products: r.products, query: carry ? `${prefs.topic} ${message}` : message });
       if (shopping || followUp) {
         // Links elsewhere only for a real product type; unknown words get an offer, not a search of the sentence.
-        const q = linkQuery(a.nouns.join(' '));
+        // Search elsewhere for what was asked ("iphone 15"), not just the type, without the asking words.
+        const asked = message.replace(/[?।!.,]+/g, ' ').split(/\s+/).filter(w => w && !/^(ache|ase|asey|ki|naki|lagbe|chai|dekhao|dekhan|daw|dao|amar|ami|amake|ekta|akta|kono|apnader|kache|show|me|find|i|need|want|a|an|do|you|have|is|there|আছে|কি|কী|লাগবে|চাই|দেখাও|দেখান|আমার|আমি|একটা|একটি|কোনো)$/i.test(w)).join(' ').slice(0, 80);
+        const q = a.nouns.length ? asked || a.nouns.join(' ') : '';
         if (!a.nouns.length && !a.discountOnly && !budget.max) {
           const word = a.words.join(' ');
           if (!word) return done({ reply: say(lang, 'Which product are you looking for? Tell me its name or type.', 'কোন পণ্য খুঁজছেন? নাম বা ধরনটা লিখুন।'), suggestions: say(lang, ['Show me all products'], ['সব পণ্য দেখান']) });
