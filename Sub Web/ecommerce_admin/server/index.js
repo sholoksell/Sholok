@@ -91,6 +91,7 @@ const checkoutSettingsRouter = require('./routes/checkoutSettings');
 const storefrontPricing = require('./lib/storefrontPricing');
 app.use(storefrontPricing.middleware);
 app.use('/api/pricing', storefrontPricing.router);
+app.use('/api/assistant', require('./routes/assistant'));
 const discountRoutes = require('./routes/discounts');
 app.use('/api/discounts', discountRoutes.admin);
 app.use('/api/vendor-discounts', discountRoutes.seller);

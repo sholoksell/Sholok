@@ -11,6 +11,7 @@ import CafeSection from "@/components/portal/CafeSection";
 import SmartStoreCarousel from "@/components/portal/SmartStoreCarousel";
 import HomepageSearch from "@/components/portal/HomepageSearch";
 import Footer from "@/components/portal/Footer";
+import SholokSuggestion from "@/components/assistant/SholokSuggestion";
 import WeatherWidget from "@/components/portal/WeatherWidget";
 import CalendarWidget from "@/components/portal/CalendarWidget";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -322,6 +323,7 @@ const Index = () => {
       </main>
 
       <Footer />
+      <SholokSuggestion />
     </div>
   );
 };

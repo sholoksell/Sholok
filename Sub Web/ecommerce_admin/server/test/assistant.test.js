@@ -1,0 +1,152 @@
+// node --test test/assistant.test.js   (mock database and mock AI providers; no network, no MySQL)
+const test = require('node:test');
+const assert = require('node:assert');
+const Module = require('module');
+
+// lib modules require the real pool; give them an inert one.
+const load = Module._load;
+Module._load = function (request, ...rest) { return /(^|\/)db$/.test(request) ? {} : load.call(this, request, ...rest); };
+
+const nlu = require('../lib/assistant/nlu');
+const K = require('../lib/assistant/knowledge');
+const { createCatalog } = require('../lib/assistant/catalog');
+const { createProviders } = require('../lib/assistant/providers');
+const { createAgent, amountsVerified } = require('../lib/assistant/agent');
+const { validImage, createLimiter } = require('../routes/assistant');
+
+const product = (id, name, category_id, price, stock = 5, extra = {}) => ({ id, name, name_bn: null, slug: `p-${id}`, category_id, regular_price: String(price), sale_price: null, stock, thumbnail: `/uploads/p${id}.jpg`, description: '', ...extra });
+const PRODUCTS = [
+  product(1, 'Dinar Digital Printed Lawn', 3, 2400),
+  product(2, 'Supreme Digital Lawn', 3, 2000),
+  product(3, 'Lavish Chiffon 3Pcs', 3, 3600, 0),
+  product(4, 'Fresh fruit basket', 4, 350),
+  product(5, 'Wired Headphone', 5, 900, 5, { thumbnail: '/uploads/missing.jpg' }),
+];
+const CATEGORIES = [
+  { id: 1, name: "Women's Clothing", parent_id: null }, { id: 3, name: 'Lawn', parent_id: 1 },
+  { id: 2, name: 'Grocery', parent_id: null }, { id: 4, name: 'Fruits & Vegetables', parent_id: 2 },
+  { id: 5, name: 'Accessories', parent_id: null },
+];
+const queries = [];
+const db = {
+  async query(sql, params = []) {
+    queries.push(sql);
+    if (/FROM products/.test(sql)) return [PRODUCTS.filter(p => !/p\.id IN/.test(sql) || params[0].includes(p.id))];
+    if (/FROM categories/.test(sql)) return [CATEGORIES];
+    if (/FROM delivery_area_assignments WHERE division IS NOT NULL/.test(sql)) return [[{ division: 'Dhaka', district: 'Dhaka' }]];
+    if (/FROM orders/.test(sql)) return [params[0] === 'ORD-12345' && params[1] === '1712345678' ? [{ order_number: 'ORD-12345', status: 'shipped' }] : []];
+    return [[]];
+  },
+};
+const priceLines = async ({ lines }) => lines.map(({ product: p }) => ({ productId: p.id, unitPrice: p.id === 2 ? 1800 : Number(p.regular_price) }));
+const catalog = createCatalog({ db, priceLines, fileExists: f => !f.endsWith('missing.jpg') });
+const noAI = createProviders({ env: {} });
+const agent = createAgent({ db, catalog, providers: noAI });
+
+test('budgets in English, Bangla and Banglish', () => {
+  assert.equal(nlu.parseBudget('laptop under ৳60,000').max, 60000);
+  assert.equal(nlu.parseBudget('আমার ১৫ হাজার টাকার মধ্যে ভালো ফোন লাগবে').max, 15000);
+  assert.equal(nlu.parseBudget('3000 takar moddhe lawn dekhan').max, 3000);
+  assert.equal(nlu.parseBudget('phone under 20k').max, 20000);
+  assert.deepEqual([nlu.parseBudget('2000 to 3000 taka').min, nlu.parseBudget('2000 to 3000 taka').max], [2000, 3000]);
+});
+
+test('calculations are deterministic and do not eval', () => {
+  assert.equal(nlu.calculate('15% of 2400').result, '360');
+  assert.equal(nlu.calculate('20% discount on 2,500').result, '2,000');
+  assert.equal(nlu.calculate('২৪০০ এর ১০%').result, '240');
+  assert.equal(nlu.calculate('(12+8)*5').result, '100');
+  assert.equal(nlu.calculate('process.exit(1)'), null);
+  assert.equal(nlu.calculate('01712345678'), null);
+  assert.equal(nlu.calculate('phone under 20000'), null);
+});
+
+test('search uses live price and never substitutes another product type', async () => {
+  const lawn = await catalog.search({ query: 'lawn under 2200' });
+  assert.deepEqual(lawn.products.map(p => p.id), [2]);
+  assert.equal(lawn.products[0].price, 1800);
+  assert.equal(lawn.products[0].discountPercent, 10);
+  assert.equal(lawn.products[0].url, 'https://shopping.sholok.com/product/p-2');
+  for (const query of ['smartphone under 20000', 'gaming mouse', 'smartwatch for women', 'refrigerator', 'phone']) {
+    assert.equal((await catalog.search({ query })).total, 0, query);
+  }
+  assert.equal((await catalog.search({ query: 'headphone' })).products[0].image, null, 'missing file gives no image');
+  assert.equal((await catalog.search({ query: 'ফল' })).products[0].id, 4);
+});
+
+test('agent: follow-up keeps the budget; no-match is honest; images are each product\'s own', async () => {
+  const first = await agent({ message: 'I need a dress under 3000' });
+  assert.ok(first.products.length && first.products.every(p => p.price <= 3000));
+  first.products.forEach(p => assert.equal(p.image, `/uploads/p${p.id}.jpg`));
+  const second = await agent({ message: 'show lawn', prefs: first.prefs });
+  assert.equal(second.prefs.budgetMax, 3000);
+  const none = await agent({ message: 'আমার ১৫ হাজার টাকার মধ্যে ভালো ফোন লাগবে' });
+  assert.equal(none.products.length, 0);
+  assert.match(none.reply, /নেই/);
+  assert.equal((await agent({ message: 'explain photosynthesis' })).type, 'unavailable');
+});
+
+test('compare shows Not available instead of guessing', async () => {
+  const r = await agent({ compareIds: [1, 2] });
+  assert.equal(r.products.length, 2);
+  assert.deepEqual(r.comparison.find(x => x.label === 'Warranty').values, [null, null]);
+});
+
+test('order status needs both number and phone', async () => {
+  assert.match((await agent({ message: 'track my order' })).reply, /phone/);
+  assert.match((await agent({ message: 'track order ORD-12345 01712345678' })).reply, /shipped/);
+  assert.match((await agent({ message: 'track order ORD-12345 01999999999' })).reply, /No order matches/);
+  assert.equal(K.redact('call 01712345678 or a@b.com'), 'call [phone] or [email]');
+});
+
+const reply = body => ({ ok: true, json: async () => ({ choices: [{ message: body }] }), headers: { get: () => null } });
+const fail = status => ({ ok: false, status, headers: { get: () => null } });
+
+test('Gemini first; Groq only when Gemini fails; only free models', async () => {
+  const calls = [];
+  const env = { GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q', ASSISTANT_GEMINI_MODEL: 'gemini-4-carbon' };
+  const providers = createProviders({ env, fetchImpl: async (url, init) => {
+    calls.push([url, JSON.parse(init.body).model]);
+    return url.includes('googleapis') ? fail(429) : reply({ content: 'ok' });
+  } });
+  assert.equal((await providers.complete({ messages: [] })).provider, 'groq');
+  assert.equal(calls[0][1], 'gemini-3.5-flash-lite');
+  calls.length = 0;
+  await providers.complete({ messages: [] });
+  assert.equal(calls.length, 1, 'exhausted provider is skipped during cooldown');
+});
+
+test('daily cap stops requests; nothing else is called', async () => {
+  let n = 0;
+  const providers = createProviders({ env: { GEMINI_API_KEY: 'g', ASSISTANT_GEMINI_DAILY: '1' }, fetchImpl: async () => { n++; return reply({ content: 'hi' }); } });
+  assert.ok(await providers.complete({ messages: [] }));
+  assert.equal(await providers.complete({ messages: [] }), null);
+  assert.equal(n, 1);
+});
+
+test('tool calling returns server cards and drops invented prices', async () => {
+  let step = 0;
+  const providers = createProviders({ env: { GEMINI_API_KEY: 'g' }, fetchImpl: async () => (step++ === 0
+    ? reply({ content: null, tool_calls: [{ id: 't1', type: 'function', function: { name: 'search_products', arguments: '{"query":"lawn"}' } }] })
+    : reply({ content: 'Special price only ৳999! ![x](https://evil.example/x.jpg)' })) });
+  const r = await createAgent({ db, catalog, providers })({ message: 'show me lawn' });
+  assert.ok(r.products.length);
+  assert.doesNotMatch(r.reply, /999|evil/);
+  assert.ok(amountsVerified('৳1,800', '{"price":1800}'));
+  assert.ok(!amountsVerified('৳1,700', '{"price":1800}'));
+});
+
+test('uploads and rate limits', () => {
+  const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]).toString('base64')}`;
+  assert.ok(validImage(jpeg));
+  assert.ok(!validImage('data:image/png;base64,' + Buffer.from('not a png....').toString('base64')));
+  assert.ok(!validImage('data:text/html;base64,PGI+'));
+  assert.ok(!validImage(jpeg + 'A'.repeat(800 * 1024)));
+  const limit = createLimiter({ m: { max: 2, windowMs: 1000 } });
+  assert.equal(limit('a', 'm') + limit('a', 'm'), 0);
+  assert.ok(limit('a', 'm') > 0);
+});
+
+test('the assistant only ever reads', () => {
+  assert.ok(queries.every(q => /^\s*SELECT/i.test(q)), 'no writes');
+});
