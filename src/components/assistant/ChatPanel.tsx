@@ -91,7 +91,11 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     mic.current?.stop();
     setPaused(false);
     setPlaying(index);
-    const result = await speakText(text, language, () => setPlaying(null));
+    const result = await speakText(text, language, failed => {
+      setPlaying(null);
+      setPaused(false);
+      if (failed) setNotice(t("The voice on this device could not play. Please read the reply instead.", "এই ডিভাইসের ভয়েস চালু হলো না। উত্তরটি পড়ে নিন।"));
+    });
     if (result === "playing") return;
     setPlaying(null);
     setNotice(result === "unsupported"

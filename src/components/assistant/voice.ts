@@ -88,25 +88,47 @@ export function stopSpeaking() {
   window.speechSynthesis?.cancel();
 }
 
-/** Returns "no-voice" when this device cannot pronounce the language, instead of staying silent. */
-export async function speakText(text: string, lang: string, onDone: () => void): Promise<"playing" | "no-voice" | "unsupported"> {
+let working = ""; // the voice that last spoke successfully
+
+/**
+ * Returns "no-voice" when this device cannot pronounce the language, instead of staying silent.
+ * Some installed voices fail when used, so the next matching voice is tried before giving up.
+ */
+export async function speakText(text: string, lang: string, onDone: (failed?: boolean) => void): Promise<"playing" | "no-voice" | "unsupported"> {
   if (!window.speechSynthesis) return "unsupported";
   stopSpeaking();
   const turn = generation;
   const code = SPEECH_LANG[lang] || "en-US";
   const all = await voices();
   if (turn !== generation) return "playing";
-  const voice = all.find(v => v.lang.replace("_", "-") === code) || all.find(v => v.lang.toLowerCase().startsWith(code.slice(0, 2)));
-  if (!voice && all.length) return "no-voice";
+  const matching = all.filter(v => v.lang.replace("_", "-").toLowerCase().startsWith(code.slice(0, 2)));
+  if (!matching.length && all.length) return "no-voice";
+  const rank = (v: SpeechSynthesisVoice) => (v.name === working ? 0 : v.lang.replace("_", "-") === code ? 1 : 2) + (v.localService ? 0 : 0.5);
+  matching.sort((a, b) => rank(a) - rank(b));
+  // One local and one online voice first: when one kind is broken on a device, they usually all are.
+  const candidates = [...new Set([matching[0], matching.find(v => v.localService !== matching[0]?.localService), matching[1]].filter(Boolean))] as SpeechSynthesisVoice[];
   // Long utterances are cut off by some browsers, so speak sentence by sentence.
   const parts = text.replace(/৳/g, lang === "bn" ? "টাকা " : "taka ").match(/[^.!?।\n]+[.!?।]?/g) || [text];
-  parts.forEach((part, i) => {
-    const u = new SpeechSynthesisUtterance(part.trim());
-    u.lang = code;
-    if (voice) u.voice = voice;
-    u.onerror = () => { if (turn === generation) onDone(); };
-    if (i === parts.length - 1) u.onend = () => { if (turn === generation) onDone(); };
-    window.speechSynthesis.speak(u);
-  });
+  let attempt = 0;
+  const run = () => {
+    const voice = candidates[attempt];
+    const mine = attempt;
+    parts.forEach((part, i) => {
+      const u = new SpeechSynthesisUtterance(part.trim());
+      u.lang = code;
+      if (voice) u.voice = voice;
+      u.onstart = () => { if (voice) working = voice.name; };
+      u.onerror = e => {
+        if (turn !== generation || mine !== attempt || e.error === "interrupted" || e.error === "canceled") return;
+        attempt += 1;
+        window.speechSynthesis.cancel();
+        if (attempt < candidates.length) window.setTimeout(() => { if (turn === generation) run(); }, 150);
+        else onDone(true);
+      };
+      if (i === parts.length - 1) u.onend = () => { if (turn === generation && mine === attempt) onDone(); };
+      window.speechSynthesis.speak(u);
+    });
+  };
+  run();
   return "playing";
 }
