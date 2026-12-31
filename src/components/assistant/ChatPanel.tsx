@@ -182,7 +182,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     <section
       role="dialog"
       aria-label="Sholok Suggestion"
-      className={`fixed bottom-0 right-0 z-[900] flex w-full flex-col overflow-hidden border border-border bg-background text-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-4 sm:bottom-4 sm:right-4 sm:w-[390px] sm:rounded-2xl rounded-t-2xl print:hidden ${minimized ? "" : "h-[85dvh] sm:h-[min(640px,calc(100dvh-2rem))]"}`}
+      className={`fixed bottom-0 right-0 z-[1100] flex w-full flex-col overflow-hidden border border-border bg-background text-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-4 sm:bottom-4 sm:right-4 sm:w-[390px] sm:rounded-2xl rounded-t-2xl print:hidden ${minimized ? "" : "h-[85dvh] sm:h-[min(640px,calc(100dvh-2rem))]"}`}
     >
       <header className="flex items-center gap-2 bg-[#5D0096] px-3 py-2.5 text-white">
         <div className="min-w-0 flex-1">
