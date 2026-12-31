@@ -3,6 +3,8 @@
  * in uploads/. It recognises the same photo reliably and offers look-alikes; it does not name objects.
  */
 const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
 const Jimp = require('jimp');
 
 const GRID = 4;
@@ -65,38 +67,68 @@ const LIMITS = { same: { bits: 10, layout: 18 }, similar: { colour: 0.66, layout
 const verdict = m => (m.bits <= LIMITS.same.bits && m.layout <= LIMITS.same.layout ? 'same'
   : m.colour >= LIMITS.similar.colour && m.layout <= LIMITS.similar.layout && m.bits <= LIMITS.similar.bits ? 'similar' : null);
 
-function createVisual({ load = describe } = {}) {
-  const cache = new Map(); // file + mtime → features
+async function compare(query, items, featuresFor) {
+  const found = [];
+  for (const item of items) {
+    const features = await featuresFor(item.file);
+    if (!features || !query) continue;
+    const m = measure(query, features);
+    const level = verdict(m);
+    if (level) found.push({ id: item.id, level, score: (level === 'same' ? 10 : 0) + m.colour - m.layout / 100 - m.bits / 100 });
+  }
+  return found.sort((a, b) => b.score - a.score);
+}
 
-  async function featuresFor(file) {
+/** Runs one job in this process: reads the saved catalog index, adds what is new, compares. */
+async function runJob({ image, items, indexFile }) {
+  let index = {};
+  try { index = JSON.parse(fs.readFileSync(indexFile, 'utf8')); } catch { /* first run */ }
+  const fresh = {};
+  const featuresFor = async file => {
     const key = `${file}|${fs.statSync(file).mtimeMs}`;
-    if (!cache.has(key)) cache.set(key, load(file).catch(() => null));
-    return cache.get(key);
+    fresh[key] = key in index ? index[key] : await describe(file).catch(() => null);
+    return fresh[key];
+  };
+  const query = image ? await describe(Buffer.from(image, 'base64')) : null;
+  for (const item of items) await featuresFor(item.file);
+  if (Object.keys(fresh).some(key => !(key in index)) || Object.keys(index).length !== Object.keys(fresh).length) {
+    fs.writeFileSync(`${indexFile}.tmp`, JSON.stringify(fresh));
+    fs.renameSync(`${indexFile}.tmp`, indexFile);
   }
+  return compare(query, items, featuresFor);
+}
 
-  /** @param items [{ id, file }]  @returns [{ id, level, score }] best first */
-  async function match(buffer, items) {
-    const query = await load(buffer);
-    const found = [];
-    for (const item of items) {
-      const features = await featuresFor(item.file);
-      if (!features) continue;
-      const m = measure(query, features);
-      const level = verdict(m);
-      if (level) found.push({ id: item.id, level, score: (level === 'same' ? 10 : 0) + m.colour - m.layout / 100 - m.bits / 100 });
-    }
-    return found.sort((a, b) => b.score - a.score);
-  }
+/**
+ * Image decoding needs far more memory than the shop API may use (PM2 restarts it at 150 MB),
+ * so each job runs in a short-lived child process, one at a time.
+ */
+function createVisual({ load, indexFile = path.join(__dirname, '../../.photo-index.json') } = {}) {
+  if (load) return { match: async (buffer, items) => compare(await load(buffer), items, load), warm: async () => {} };
 
-  /** Reads the catalog photos ahead of time so the first customer does not wait for it. */
-  async function warm(items) {
-    for (const item of items) {
-      await featuresFor(item.file);
-      await new Promise(next => setImmediate(next));
-    }
-  }
-
-  return { match, warm };
+  let queue = Promise.resolve();
+  const inChild = job => new Promise((resolve, reject) => {
+    const child = execFile(process.execPath, ['--max-old-space-size=200', __filename], { timeout: 40000, maxBuffer: 1e6 },
+      (error, stdout) => (error ? reject(new Error(`photo worker: ${String(error.message).slice(-200)}`)) : resolve(JSON.parse(stdout))));
+    child.stdin.end(JSON.stringify(job));
+  });
+  const run = job => {
+    const result = queue.then(() => inChild(job));
+    queue = result.catch(() => {});
+    return result;
+  };
+  return {
+    match: (buffer, items) => run({ image: buffer.toString('base64'), items, indexFile }),
+    warm: items => run({ items, indexFile }),
+  };
 }
 
 module.exports = { createVisual, describe, measure, verdict, pixelSize };
+
+if (require.main === module) {
+  let input = '';
+  process.stdin.on('data', chunk => { input += chunk; });
+  process.stdin.on('end', () => runJob(JSON.parse(input)).then(
+    found => process.stdout.write(JSON.stringify(found)),
+    error => { console.error(error.message); process.exitCode = 1; },
+  ));
+}
