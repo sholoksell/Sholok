@@ -10,7 +10,13 @@ export function LanguageProvider({ children }) {
   const [lang, setLang] = useState(() => {
     if (typeof window !== 'undefined') {
       const asked = new URLSearchParams(window.location.search).get('lang');
-      if (asked === 'bn' || asked === 'en') localStorage.setItem('sholok-lang', asked);
+      if (asked === 'bn' || asked === 'en') {
+        localStorage.setItem('sholok-lang', asked);
+        // Used once: left in the address, it would undo a later switch on refresh.
+        const url = new URL(window.location.href);
+        url.searchParams.delete('lang');
+        window.history.replaceState(window.history.state, '', url);
+      }
       return localStorage.getItem('sholok-lang') || 'bn';
     }
     return 'bn';
