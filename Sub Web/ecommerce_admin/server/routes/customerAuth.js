@@ -237,6 +237,22 @@ function fmtOrder(row, items) {
   };
 }
 
+const { orderPricing, usagesFor } = require('../lib/orderPricing');
+const { linkToken } = require('../lib/invoiceAccess');
+
+// GET /customer-auth/orders/:id/invoice-link — short-lived link to the customer's own invoice
+router.get('/orders/:id/invoice-link', customerAuthMiddleware, async (req, res) => {
+  try {
+    const [[order]] = await pool.query('SELECT order_number FROM orders WHERE id = ? AND customer_id = ? LIMIT 1', [req.params.id, req.customer.id]);
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ url: `/api/invoice/${order.order_number}?token=${linkToken(order.order_number)}` });
+  } catch (error) {
+    console.error('invoice link:', error);
+    res.status(500).json({ message: 'Could not open the invoice.' });
+  }
+});
+
 // GET /customer-auth/orders
 router.get('/orders', customerAuthMiddleware, async (req, res) => {
   try {
@@ -245,20 +261,23 @@ router.get('/orders', customerAuthMiddleware, async (req, res) => {
       [req.customer.id]
     );
 
+    const usages = await usagesFor(orders.map(o => o.id));
     const result = [];
     for (const o of orders) {
       const [items] = await pool.query(
         'SELECT oi.*, p.thumbnail AS product_thumbnail FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ?',
         [o.id]
       );
-      result.push(fmtOrder(o, items.map(it => ({
+      const pricing = orderPricing(o, items, usages.get(o.id));
+      result.push({ ...fmtOrder(o, items.map((it, i) => ({
+        regularPrice: pricing.items[i].regularPrice,
         _id: it.id,
         productId: { _id: it.product_id, name: it.product_name, thumbnail: it.product_image || it.product_thumbnail, images: it.product_image ? [it.product_image] : [] },
         productName: it.product_name,
         quantity: it.quantity,
         price: it.price,
         total: it.total,
-      }))));
+      }))), pricing: { regularSubtotal: pricing.regularSubtotal, discountAmount: pricing.discountAmount, discountLabel: pricing.discountLabel } });
     }
     res.json(result);
   } catch (error) {

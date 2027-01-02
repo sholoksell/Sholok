@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { parseBdDateTime } = require('../lib/flashDeals');
+const { parseBdDateTime, sellingPrice } = require('../lib/flashDeals');
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
 
@@ -33,6 +33,31 @@ function fmt(r) {
   };
 }
 
+const badDiscount = (type, value) => !Number.isFinite(Number(value)) || Number(value) < 0 || (type === 'percentage' && Number(value) > 100);
+
+/** Returns an error message, or null. A flash price of 0 means "use the campaign discount". */
+async function productProblem(db, list, discountValue) {
+  const ids = list.map(p => Number(p.productId));
+  if (ids.some(id => !Number.isInteger(id) || id <= 0)) return 'One or more product IDs are invalid';
+  if (new Set(ids).size !== ids.length) return 'A product can only be added once';
+  if (!ids.length) return null;
+  const [rows] = await db.query('SELECT id, name, regular_price, sale_price FROM products WHERE id IN (?) AND deleted_at IS NULL', [ids]);
+  if (rows.length !== ids.length) return 'One or more product IDs are invalid';
+  const byId = new Map(rows.map(r => [r.id, r]));
+  for (const item of list) {
+    const product = byId.get(Number(item.productId));
+    const price = Number(item.flashSalePrice || 0);
+    if (!Number.isFinite(price) || price < 0) return `Invalid flash sale price for "${product.name}"`;
+    if (price === 0 && !(Number(discountValue) > 0)) return `Enter a flash sale price for "${product.name}"`;
+    if (price > 0 && price >= sellingPrice(product)) return `Flash sale price for "${product.name}" must be below its current price of ৳${sellingPrice(product)}`;
+    for (const key of ['flashSaleQuantity', 'perCustomerLimit']) {
+      const n = Number(item[key] ?? 0);
+      if (!Number.isInteger(n) || n < 0) return `Quantity and per-customer limit for "${product.name}" must be whole numbers`;
+    }
+  }
+  return null;
+}
+
 // GET /api/flash-sales — list with search/filter/pagination
 router.get('/', authMiddleware, async (req, res) => {
   try {
@@ -48,8 +73,12 @@ router.get('/', authMiddleware, async (req, res) => {
     }
     if (status === 'inactive') {
       where.push('fs.is_active = 0');
-    } else if (['active', 'scheduled', 'expired'].includes(status)) {
-      where.push('fs.is_active = 1');
+    } else if (status === 'active') {
+      where.push('fs.is_active = 1 AND fs.start_date <= UTC_TIMESTAMP() AND fs.end_date > UTC_TIMESTAMP()');
+    } else if (status === 'scheduled') {
+      where.push('fs.is_active = 1 AND fs.start_date > UTC_TIMESTAMP()');
+    } else if (status === 'expired') {
+      where.push('fs.is_active = 1 AND fs.end_date <= UTC_TIMESTAMP()');
     }
 
     const whereStr = where.length ? 'WHERE ' + where.join(' AND ') : '';
@@ -69,12 +98,7 @@ router.get('/', authMiddleware, async (req, res) => {
       params
     );
 
-    let items = rows.map(fmt);
-
-    // Post-filter by computed time-based status
-    if (['active', 'scheduled', 'expired'].includes(status)) {
-      items = items.filter(i => i.status === status);
-    }
+    const items = rows.map(fmt);
 
     res.json({ items, total: Number(total), page: Number(page), limit: Number(limit) });
   } catch (err) {
@@ -293,8 +317,8 @@ router.post('/', authMiddleware, async (req, res) => {
     if (!title?.trim()) return res.status(400).json({ message: 'Title is required' });
     if (!['percentage', 'fixed'].includes(discountType))
       return res.status(400).json({ message: 'discount_type must be percentage or fixed' });
-    if (discountValue == null || Number(discountValue) < 0)
-      return res.status(400).json({ message: 'discountValue must be >= 0' });
+    if (discountValue == null || badDiscount(discountType, discountValue))
+      return res.status(400).json({ message: 'Discount must be 0 or more (a percentage cannot exceed 100)' });
     if (!startDate || !endDate)
       return res.status(400).json({ message: 'startDate and endDate are required' });
     const start = parseBdDateTime(startDate);
@@ -304,16 +328,10 @@ router.post('/', authMiddleware, async (req, res) => {
     if (start >= end)
       return res.status(400).json({ message: 'endDate must be after startDate' });
 
-    // Validate all product IDs exist
-    const allProductIds = [...new Set(resolvedProducts.map(p => Number(p.productId)))];
-    if (allProductIds.length > 0) {
-      const [exist] = await conn.query(
-        `SELECT id FROM products WHERE id IN (${allProductIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
-        allProductIds
-      );
-      if (exist.length !== allProductIds.length)
-        return res.status(400).json({ message: 'One or more product IDs are invalid' });
-    }
+    if (end <= new Date())
+      return res.status(400).json({ message: 'End date/time is already in the past' });
+    const problem = await productProblem(conn, resolvedProducts, discountValue);
+    if (problem) return res.status(400).json({ message: problem });
 
     await conn.beginTransaction();
 
@@ -383,14 +401,11 @@ router.put('/:id', authMiddleware, async (req, res) => {
         ? productIds.map(id => ({ productId: id, flashSalePrice: 0, flashSaleQuantity: 0, perCustomerLimit: 1 }))
         : undefined;
 
-    if (resolvedPutProducts !== undefined && resolvedPutProducts.length > 0) {
-      const allIds = [...new Set(resolvedPutProducts.map(p => Number(p.productId)))];
-      const [exist] = await conn.query(
-        `SELECT id FROM products WHERE id IN (${allIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
-        allIds
-      );
-      if (exist.length !== allIds.length)
-        return res.status(400).json({ message: 'One or more product IDs are invalid' });
+    if (discountValue != null && badDiscount(discountType ?? existing.discount_type, discountValue))
+      return res.status(400).json({ message: 'Discount must be 0 or more (a percentage cannot exceed 100)' });
+    if (resolvedPutProducts !== undefined) {
+      const problem = await productProblem(conn, resolvedPutProducts, discountValue ?? existing.discount_value);
+      if (problem) return res.status(400).json({ message: problem });
     }
 
     await conn.beginTransaction();

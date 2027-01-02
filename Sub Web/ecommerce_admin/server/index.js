@@ -14,7 +14,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Request Logger
 app.use((req, res, next) => {
-  console.log(`${new Date().toISOString()} - ${req.method} ${req.url}`);
+  console.log(`${new Date().toISOString()} - ${req.method} ${req.url.replace(/([?&]token=)[^&]+/, '$1***')}`);
   next();
 });
 
@@ -101,6 +101,8 @@ app.use('/api/customer-auth', customerAuthRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);
+// older pages and links use /api/orders/invoice/<number>
+app.use(['/api/invoice', '/api/orders/invoice'], invoiceRouter);
 app.use('/api/orders', orderRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/dashboard', dashboardRoutes);
@@ -138,7 +140,6 @@ app.use('/api/campaigns', campaignsRouter);
 app.use('/api/megamenu-features', megamenuFeaturesRouter);
 app.use('/api/flash-sales', require('./routes/flashSales'));
 app.use('/api/trending-now', require('./routes/trendingNow'));
-app.use('/api/invoice', invoiceRouter);
 app.use('/api/checkout-settings', checkoutSettingsRouter);
 
 // Health Check

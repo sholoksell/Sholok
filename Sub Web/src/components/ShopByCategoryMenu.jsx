@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight, ChevronDown, LayoutGrid } from 'lucide-react';
 import { getImageUrl } from '@/lib/utils';
@@ -19,6 +19,9 @@ const ShopByCategoryMenu = () => {
   const menuRef = useRef(null);
   // Track when mouse is inside the dropdown panel
   const closeTimer = useRef(null);
+  // 'mouse' | 'touch' | 'pen' | '' (keyboard): decides whether a click toggles, opens or navigates
+  const pointer = useRef('');
+  const buttonRef = useRef(null);
 
   const openMenu = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -44,6 +47,30 @@ const ShopByCategoryMenu = () => {
     setHoveredL2(null);
   };
 
+  useEffect(() => { closeMenu(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      closeMenu();
+      buttonRef.current?.focus();
+    };
+    const onOutside = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) closeMenu(); };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onOutside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onOutside);
+    };
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Touch has no hover: the first tap shows the subcategories, the second tap opens the category.
+  const tapToExpand = (e, isExpanded, hasKids, expand) => {
+    if (pointer.current === 'touch' && hasKids && !isExpanded) { e.preventDefault(); expand(); return; }
+    closeMenu();
+  };
+
   if (loading) {
     return (
       <div className="relative">
@@ -66,13 +93,19 @@ const ShopByCategoryMenu = () => {
     <div
       className="relative"
       ref={menuRef}
-      onMouseLeave={scheduleClose}
-      onMouseEnter={cancelClose}
+      onPointerDownCapture={(e) => { pointer.current = e.pointerType; }}
+      onKeyDownCapture={() => { pointer.current = ''; }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') scheduleClose(); }}
+      onPointerEnter={cancelClose}
+      onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) closeMenu(); }}
     >
       {/* Toggle Button */}
       <button
-        onClick={() => setIsOpen(v => !v)}
-        onMouseEnter={openMenu}
+        ref={buttonRef}
+        type="button"
+        // a mouse has already opened it by hovering, so its click must not close it again
+        onClick={() => (pointer.current === 'mouse' ? openMenu() : isOpen ? closeMenu() : openMenu())}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') openMenu(); }}
         aria-haspopup="true"
         aria-expanded={isOpen}
         className={`flex h-12 min-w-[240px] items-center gap-2 px-4 text-sm font-bold uppercase tracking-wide text-white transition-colors duration-200 hover:bg-sale focus-visible:bg-sale focus-visible:outline-none ${isOpen ? 'bg-sale' : 'bg-primary-deep'}`}
@@ -85,17 +118,20 @@ const ShopByCategoryMenu = () => {
       {/* 3-Column Dropdown */}
       {isOpen && (
         <div className="absolute top-full left-0 bg-white rounded-b-xl shadow-2xl border border-gray-200 z-50 flex overflow-hidden"
-          style={{ minWidth: 224 }}
+          style={{ minWidth: 224, maxHeight: 'min(520px, calc(100vh - 12rem))' }}
         >
           {/* Column 1: L1 Main Categories */}
-          <div className="w-56 bg-white border-r border-gray-100 max-h-[520px] overflow-y-auto flex-shrink-0">
+          <div className="w-56 bg-white border-r border-gray-100 overflow-y-auto overscroll-contain flex-shrink-0">
             {visibleL1.map((cat) => {
               const catId = cat._id || cat.id;
               const isActive = hoveredL1 === catId;
               return (
-                <div
+                <Link
                   key={catId}
-                  onMouseEnter={() => { setHoveredL1(catId); setHoveredL2(null); }}
+                  to={`/category/${cat.slug}`}
+                  onPointerEnter={(e) => { if (e.pointerType === 'mouse') { setHoveredL1(catId); setHoveredL2(null); } }}
+                  onFocus={() => { if (pointer.current !== 'touch') { setHoveredL1(catId); setHoveredL2(null); } }}
+                  onClick={(e) => tapToExpand(e, hoveredL1 === catId, cat.subcategories?.length > 0, () => { setHoveredL1(catId); setHoveredL2(null); })}
                   className={`group flex items-center gap-2.5 px-3 py-2.5 cursor-pointer border-b border-gray-50 transition-colors duration-200 ${
                     isActive ? 'bg-sale text-white' : 'text-gray-800 hover:bg-sale hover:text-white'
                   }`}
@@ -111,14 +147,14 @@ const ShopByCategoryMenu = () => {
                   {cat.subcategories && cat.subcategories.length > 0 && (
                     <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-gray-400 group-hover:text-white'}`} />
                   )}
-                </div>
+                </Link>
               );
             })}
           </div>
 
           {/* Column 2: L2 Subcategories (shown when L1 is hovered) */}
           {hasL2 && (
-            <div className="w-56 bg-gray-50 border-r border-gray-100 max-h-[520px] overflow-y-auto flex-shrink-0">
+            <div className="w-56 bg-gray-50 border-r border-gray-100 overflow-y-auto overscroll-contain flex-shrink-0">
               {/* L1 header link */}
               <Link
                 to={`/category/${activeL1.slug}`}
@@ -131,24 +167,21 @@ const ShopByCategoryMenu = () => {
                 const subId = sub._id || sub.id;
                 const isActive = hoveredL2 === subId;
                 return (
-                  <div
+                  <Link
                     key={subId}
-                    onMouseEnter={() => setHoveredL2(subId)}
+                    to={`/category/${sub.slug}`}
+                    onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHoveredL2(subId); }}
+                    onFocus={() => { if (pointer.current !== 'touch') setHoveredL2(subId); }}
+                    onClick={(e) => tapToExpand(e, hoveredL2 === subId, sub.subcategories?.length > 0, () => setHoveredL2(subId))}
                     className={`group flex items-center justify-between px-3 py-2.5 cursor-pointer border-b border-gray-100 transition-colors duration-200 ${
                       isActive ? 'bg-sale text-white' : 'text-gray-800 hover:bg-sale hover:text-white'
                     }`}
                   >
-                    <Link
-                      to={`/category/${sub.slug}`}
-                      onClick={closeMenu}
-                      className="flex-1 text-sm font-medium truncate"
-                    >
-                      {getCatName(sub)}
-                    </Link>
+                    <span className="flex-1 text-sm font-medium truncate">{getCatName(sub)}</span>
                     {sub.subcategories && sub.subcategories.length > 0 && (
                       <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 ml-1 ${isActive ? 'text-white' : 'text-gray-400 group-hover:text-white'}`} />
                     )}
-                  </div>
+                  </Link>
                 );
               })}
             </div>
@@ -156,7 +189,7 @@ const ShopByCategoryMenu = () => {
 
           {/* Column 3: L3 Sub-subcategories (shown when L2 is hovered) */}
           {hasL3 && (
-            <div className="w-56 bg-white max-h-[520px] overflow-y-auto flex-shrink-0">
+            <div className="w-56 bg-white overflow-y-auto overscroll-contain flex-shrink-0">
               {/* L2 header link */}
               <Link
                 to={`/category/${activeL2.slug}`}

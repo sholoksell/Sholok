@@ -17,11 +17,11 @@ export default function TrendingSection({ products = [] }) {
   }, [products]);
 
   const filtered = useMemo(() => {
-    if (activeCategory === 'all') return products.slice(0, 10);
+    if (activeCategory === 'all') return products;
     return products.filter((p) => {
       const catId = p.categoryId || p.category?._id || p.category;
       return catId === activeCategory;
-    }).slice(0, 10);
+    });
   }, [products, activeCategory]);
 
   if (!products || products.length === 0) return null;

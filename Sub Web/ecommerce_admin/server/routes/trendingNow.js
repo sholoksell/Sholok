@@ -242,10 +242,11 @@ router.post('/select', authMiddleware, async (req, res) => {
     if (Number(cnt) >= maxDisplay) return res.status(400).json({ message: `Maximum ${maxDisplay} products allowed` });
 
     const [[{maxOrder}]] = await pool.query('SELECT COALESCE(MAX(display_order),0) AS maxOrder FROM trending_now_selections');
-    await pool.query(
+    const [inserted] = await pool.query(
       'INSERT IGNORE INTO trending_now_selections (product_id, display_order) VALUES (?,?)',
       [productId, Number(maxOrder)+1]
     );
+    if (!inserted.affectedRows) return res.status(409).json({ message: 'This product is already in Trending Now' });
     await pool.query(`INSERT INTO trending_now_history (action, product_count, details) VALUES ('select', 1, ?)`,
       [JSON.stringify({ productId })]);
     res.json({ message: 'Product added to Trending Now' });
@@ -381,6 +382,24 @@ router.post('/publish', authMiddleware, async (req, res) => {
     console.error('POST /trending-now/publish:', err);
     res.status(500).json({ message: 'Server error' });
   } finally { conn.release(); }
+});
+
+// POST /api/trending-now/publish/:productId — show one hidden product again
+router.post('/publish/:productId', authMiddleware, async (req, res) => {
+  try {
+    const [result] = await pool.query(
+      `UPDATE trending_now_selections tns
+         JOIN products p ON p.id = tns.product_id AND p.deleted_at IS NULL AND p.status IN ('active','published')
+          SET tns.is_published = 1, tns.published_at = NOW()
+        WHERE tns.product_id = ?`, [req.params.productId]);
+    if (!result.affectedRows) return res.status(404).json({ message: 'This product cannot be published (not selected or not active).' });
+    await pool.query(`INSERT INTO trending_now_history (action, product_count, published_count, details) VALUES ('publish', 1, 1, ?)`,
+      [JSON.stringify({ productId: Number(req.params.productId) })]);
+    res.json({ message: 'Product published' });
+  } catch (err) {
+    console.error('POST /trending-now/publish/:productId:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
 });
 
 // ─────────────────────────────────────────────────────────────

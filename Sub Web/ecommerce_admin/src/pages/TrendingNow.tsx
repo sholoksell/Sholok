@@ -190,6 +190,13 @@ export default function TrendingNow() {
       showToast('Products removed');
     } catch { showToast('Bulk remove failed', false); }
   }
+  async function toggleVisible(item: SelectionItem) {
+    try {
+      await api.post('/trending-now/' + (item.isPublished ? 'unpublish/' : 'publish/') + item.productId);
+      await loadAll();
+      showToast(item.isPublished ? 'Hidden from the storefront' : 'Now showing on the storefront');
+    } catch (e: any) { showToast(e?.response?.data?.message || 'Could not change the status', false); }
+  }
   function handleDragStart(id: number) { setDragItem(id); }
   function handleDragOver(e: React.DragEvent, id: number) { e.preventDefault(); setDragOver(id); }
   async function handleDrop(targetId: number) {
@@ -469,7 +476,10 @@ export default function TrendingNow() {
                             <div className="min-w-0">
                               <div className="font-medium truncate max-w-[130px]">{p.name}</div>
                               <div className="text-xs text-muted-foreground">{p.sku}</div>
-                              {item.isPublished && <span className="text-xs bg-green-100 text-green-700 px-1 rounded">Published</span>}
+                              <button type="button" onClick={() => toggleVisible(item)} title={item.isPublished ? 'Deactivate: hide from the storefront' : 'Activate: show on the storefront'}
+                                className={'text-xs px-1 rounded border ' + (item.isPublished ? 'bg-green-100 text-green-700 border-green-200' : 'bg-gray-100 text-gray-600 border-gray-200')}>
+                                {item.isPublished ? 'Active' : 'Hidden'}
+                              </button>
                             </div>
                           </div>
                         </td>

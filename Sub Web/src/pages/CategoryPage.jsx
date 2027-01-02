@@ -1,9 +1,11 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { categoryService } from '@/services/categoryService';
 import { productService } from '@/services/productService';
 import ProductCard from '@/components/ProductCard';
-import { ChevronRight, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import CategoryFilters from '@/components/CategoryFilters';
+import { EMPTY_FILTERS, activeFilterCount, applyFilters, buildFacets, priceOf } from '@/lib/categoryFilters';
 import { getImageUrl } from '@/lib/utils';
 import CategoryIcon from '@/components/CategoryIcon';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -34,31 +36,32 @@ const CategoryPage = () => {
   const getCatName = (cat) => cat ? (language === 'bn' && cat.nameBn ? cat.nameBn : cat.name) : '';
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState(null);
-  const [subcategories, setSubcategories] = useState([]);
   const [products, setProducts] = useState([]);
-  const [filters, setFilters] = useState({
-    sort: 'newest',
-    minPrice: '',
-    maxPrice: '',
-  });
+  const [sort, setSort] = useState('newest');
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [page, setPage] = useState(1);
+  const request = useRef(0);
 
   useEffect(() => {
-    setFilters((f) => ({ ...f, sort: isTrending ? 'featured' : 'newest' }));
+    setSort(isTrending ? 'featured' : 'newest');
+    setFilters(EMPTY_FILTERS);
+    setPage(1);
     loadCategoryData();
   }, [slug]);
 
   const loadCategoryData = async () => {
+    const seq = ++request.current; // a slower answer for the previous category must not win
     try {
       setLoading(true);
       if (isTrending) {
         setCategory({ name: 'Trending Now', nameBn: 'ট্রেন্ডিং' });
-        setSubcategories([]);
         const { data } = await api.get('/trending-now/published');
-        setProducts(data.items || []);
+        if (seq === request.current) setProducts(data.items || []);
         return;
       }
       const categoryData = await categoryService.getBySlug(slug);
       const category = categoryData.category || categoryData;
+      if (seq !== request.current) return;
 
       if (!category || !category.name) {
         setCategory(null);
@@ -67,15 +70,20 @@ const CategoryPage = () => {
       }
 
       setCategory(category);
-      setSubcategories(categoryData.subcategories || []);
 
-      const productsData = await productService.getAll({ category: slug, limit: 100 });
-      setProducts(productsData.products || []);
+      // every page is read, so the count and the filters describe the whole category
+      const all = [];
+      for (let n = 1; n <= 20; n++) {
+        const data = await productService.getAll({ category: slug, limit: 100, page: n });
+        all.push(...(data.products || []));
+        if ((data.products || []).length < 100) break;
+      }
+      if (seq === request.current) setProducts(all);
     } catch (error) {
       console.error('Error loading category:', error);
-      setCategory(null);
+      if (seq === request.current) setCategory(null);
     } finally {
-      setLoading(false);
+      if (seq === request.current) setLoading(false);
     }
   };
 
@@ -85,23 +93,18 @@ const CategoryPage = () => {
     return findCategoryPath(categories, slug) || [];
   }, [categories, slug]);
 
-  // Apply sort + price filter client-side
+  const facets = useMemo(() => buildFacets(products), [products]);
+
   const displayedProducts = useMemo(() => {
-    let list = [...products];
-
-    const min = filters.minPrice !== '' ? parseFloat(filters.minPrice) : null;
-    const max = filters.maxPrice !== '' ? parseFloat(filters.maxPrice) : null;
-    if (min !== null) list = list.filter(p => (p.salePrice ?? p.regularPrice ?? p.price ?? 0) >= min);
-    if (max !== null) list = list.filter(p => (p.salePrice ?? p.regularPrice ?? p.price ?? 0) <= max);
-
-    switch (filters.sort) {
+    const list = applyFilters(products, filters);
+    switch (sort) {
       case 'featured':
         break;
       case 'price-low':
-        list.sort((a, b) => (a.salePrice ?? a.regularPrice ?? a.price ?? 0) - (b.salePrice ?? b.regularPrice ?? b.price ?? 0));
+        list.sort((a, b) => priceOf(a) - priceOf(b));
         break;
       case 'price-high':
-        list.sort((a, b) => (b.salePrice ?? b.regularPrice ?? b.price ?? 0) - (a.salePrice ?? a.regularPrice ?? a.price ?? 0));
+        list.sort((a, b) => priceOf(b) - priceOf(a));
         break;
       case 'name':
         list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -111,9 +114,15 @@ const CategoryPage = () => {
         list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
         break;
     }
-
     return list;
-  }, [products, filters]);
+  }, [products, filters, sort]);
+
+  const PAGE_SIZE = 24;
+  const pages = Math.max(1, Math.ceil(displayedProducts.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const pageProducts = displayedProducts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const goToPage = (n) => { setPage(n); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const found = displayedProducts.length;
 
   if (loading) {
     return (
@@ -216,65 +225,19 @@ const CategoryPage = () => {
               </div>
             </div>
 
-            {/* Subcategories grid */}
-            {subcategories.length > 0 && (
-              <div className="mb-8">
-                <h2 className="text-xl font-bold mb-4">
-                  {language === 'bn' ? 'সাব-ক্যাটাগরি' : 'Shop by Category'}
-                </h2>
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                  {subcategories.map((subcat) => (
-                    <Link key={subcat._id} to={`/category/${subcat.slug}`} className="group">
-                      <div className="bg-card rounded-lg p-4 text-center hover:shadow-lg transition-shadow border border-border">
-                        <div className="w-16 h-16 mx-auto mb-2 flex items-center justify-center overflow-hidden rounded-lg">
-                          <CategoryIcon icon={subcat.icon} image={subcat.image} name={subcat.name} className="w-10 h-10" />
-                        </div>
-                        <h3 className="font-medium text-sm group-hover:text-primary transition-colors">
-                          {getCatName(subcat)}
-                        </h3>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Products Toolbar */}
             <div className="mb-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <h2 className="text-xl font-bold">
-                {language === 'bn' ? 'পণ্যসমূহ' : 'Products'}
-                {displayedProducts.length > 0 && (
-                  <span className="text-base font-normal text-muted-foreground ml-1">
-                    ({displayedProducts.length})
-                  </span>
-                )}
+              <h2 className="text-lg font-bold" aria-live="polite" data-testid="result-count">
+                {language === 'bn'
+                  ? `"${getCatName(category)}" এ ${found}টি পণ্য পাওয়া গেছে`
+                  : `${found} ${found === 1 ? 'item' : 'items'} found for "${getCatName(category)}"`}
               </h2>
               <div className="flex items-center gap-2 flex-wrap">
-                {/* Price range */}
-                <div className="flex items-center gap-1 text-sm">
-                  <span className="text-muted-foreground">৳</span>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Min"
-                    value={filters.minPrice}
-                    onChange={(e) => setFilters(f => ({ ...f, minPrice: e.target.value }))}
-                    className="w-20 px-2 py-1.5 border border-border rounded-md bg-background text-sm"
-                  />
-                  <span className="text-muted-foreground">–</span>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Max"
-                    value={filters.maxPrice}
-                    onChange={(e) => setFilters(f => ({ ...f, maxPrice: e.target.value }))}
-                    className="w-20 px-2 py-1.5 border border-border rounded-md bg-background text-sm"
-                  />
-                </div>
                 {/* Sort */}
                 <select
-                  value={filters.sort}
-                  onChange={(e) => setFilters(f => ({ ...f, sort: e.target.value }))}
+                  aria-label="Sort products"
+                  value={sort}
+                  onChange={(e) => { setSort(e.target.value); setPage(1); }}
                   className="px-3 py-1.5 border border-border rounded-md bg-background text-sm"
                 >
                   {isTrending && (
@@ -298,10 +261,14 @@ const CategoryPage = () => {
               </div>
             </div>
 
+            {products.length > 0 && (
+              <CategoryFilters facets={facets} filters={filters} language={language} onChange={(next) => { setFilters(next); setPage(1); }} />
+            )}
+
             {/* Products Grid */}
             {displayedProducts.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {displayedProducts.map((product) => (
+                {pageProducts.map((product) => (
                   <ProductCard key={product._id} product={product} />
                 ))}
               </div>
@@ -312,11 +279,23 @@ const CategoryPage = () => {
                   {language === 'bn' ? 'কোনো পণ্য পাওয়া যায়নি' : 'No Products Found'}
                 </h3>
                 <p className="text-muted-foreground">
-                  {filters.minPrice || filters.maxPrice
-                    ? (language === 'bn' ? 'মূল্য সীমা পরিবর্তন করে চেষ্টা করুন' : 'Try adjusting your price range')
+                  {activeFilterCount(filters)
+                    ? (language === 'bn' ? 'ফিল্টার পরিবর্তন করে চেষ্টা করুন' : 'Try removing some filters')
                     : (language === 'bn' ? 'এই ক্যাটাগরিতে শীঘ্রই পণ্য আসবে' : 'Check back later for new products in this category')}
                 </p>
               </div>
+            )}
+
+            {pages > 1 && (
+              <nav aria-label="Pagination" className="mt-6 flex items-center justify-center gap-3 text-sm">
+                <button type="button" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)} className="rounded-md border border-border px-3 py-1.5 disabled:opacity-40">
+                  {language === 'bn' ? 'আগের' : 'Previous'}
+                </button>
+                <span>{currentPage} / {pages}</span>
+                <button type="button" disabled={currentPage === pages} onClick={() => goToPage(currentPage + 1)} className="rounded-md border border-border px-3 py-1.5 disabled:opacity-40">
+                  {language === 'bn' ? 'পরের' : 'Next'}
+                </button>
+              </nav>
             )}
           </div>
         </div>

@@ -14,6 +14,7 @@ import { formatPrice } from '@/lib/utils';
 import HomeBannerCarousel from '@/components/HomeBannerCarousel';
 import PromotionalBannerGrid from '@/components/PromotionalBannerGrid';
 import FlashSaleSection from '@/components/FlashSaleSection';
+import { useFlashDeals } from '@/hooks/useFlashDeals';
 import CampaignBanner from '@/components/CampaignBanner';
 import TrendingSection from '@/components/TrendingSection';
 import api from '@/lib/axios';
@@ -35,10 +36,14 @@ const HomePage = () => {
   // "Trending Items" shows only what the admin published under Trending Now
   const [selectedTrending, setSelectedTrending] = useState([]);
   useEffect(() => {
-    api.get('/trending-now/published')
+    const load = () => api.get('/trending-now/published')
       .then((res) => setSelectedTrending(res.data?.items || []))
       .catch(() => {});
+    load();
+    window.addEventListener('focus', load); // admin changes show on returning to the tab
+    return () => window.removeEventListener('focus', load);
   }, []);
+  const flash = useFlashDeals();
 
   // Admin-managed home sections, keyed by `key` for fast lookup
   const [homeSections, setHomeSections] = useState({});
@@ -363,11 +368,11 @@ const HomePage = () => {
         </div>
       </div>
 
-      {/* Flash Sale */}
-      {sectionProducts('recommended-for-you', recommendedProducts).length > 0 && (
+      {/* Flash Sale: shown only while an admin Flash Sale is running */}
+      {flash.products.length > 0 && (
         <div className="bg-white px-4 lg:px-6 py-4">
           <div className="container mx-auto">
-            <FlashSaleSection products={sectionProducts('recommended-for-you', recommendedProducts)} />
+            <FlashSaleSection products={flash.products} title={flash.title} endsAt={flash.endsAt} onEnd={flash.reload} />
           </div>
         </div>
       )}

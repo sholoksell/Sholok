@@ -3,12 +3,20 @@ import { Link } from 'react-router-dom';
 import { Zap, ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 
-function useCountdown(endMs) {
-  const [left, setLeft] = useState(Math.max(0, endMs - Date.now()));
+/** Time left until a real end timestamp, so a refresh never restarts the clock. */
+function useCountdown(endMs, onEnd) {
+  const [left, setLeft] = useState(() => Math.max(0, endMs - Date.now()));
   useEffect(() => {
-    const t = setInterval(() => setLeft(Math.max(0, endMs - Date.now())), 1000);
+    let done = false;
+    const tick = () => {
+      const ms = Math.max(0, endMs - Date.now());
+      setLeft(ms);
+      if (ms === 0 && endMs && !done) { done = true; onEnd?.(); }
+    };
+    tick();
+    const t = setInterval(tick, 1000);
     return () => clearInterval(t);
-  }, [endMs]);
+  }, [endMs]); // eslint-disable-line react-hooks/exhaustive-deps
   return left;
 }
 
@@ -36,11 +44,8 @@ function CountdownBlock({ ms }) {
   );
 }
 
-export default function FlashSaleSection({ products = [] }) {
-  const tomorrow = new Date();
-  tomorrow.setHours(23, 59, 59, 0);
-  const endMs = tomorrow.getTime();
-  const left = useCountdown(endMs);
+export default function FlashSaleSection({ products = [], title = '', endsAt, onEnd }) {
+  const left = useCountdown(endsAt ? new Date(endsAt).getTime() : 0, onEnd);
 
   const scrollRef = useRef(null);
   const scroll = (dir) => {
@@ -49,7 +54,7 @@ export default function FlashSaleSection({ products = [] }) {
     }
   };
 
-  if (!products || products.length === 0) return null;
+  if (!products || products.length === 0 || !endsAt) return null;
   const items = products.slice(0, 12);
 
   const maxOff = Math.max(0, ...items.map((p) => {
@@ -67,7 +72,10 @@ export default function FlashSaleSection({ products = [] }) {
             <span className="grid h-10 w-10 place-items-center rounded-full bg-white/15"><Zap className="h-5 w-5 fill-current" aria-hidden="true" /></span>
             Flash Sale
           </h2>
-          <p className="mt-1 text-sm text-white/85">{maxOff > 0 ? `Up to ${maxOff}% off — limited-time deals.` : 'Limited-time deals.'}</p>
+          <p className="mt-1 text-sm text-white/85">
+            {title && <strong className="mr-1.5">{title}</strong>}
+            {maxOff > 0 ? `Up to ${maxOff}% off — limited-time deals.` : 'Limited-time deals.'}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <CountdownBlock ms={left} />

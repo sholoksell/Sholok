@@ -2,6 +2,7 @@ import React, { useState, useEffect, memo, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import CategoryIcon from '@/components/CategoryIcon';
 
 // Returns a Set of slugs that are ancestors of targetSlug, or null if not found
 function findAncestorSlugs(nodes, targetSlug, path = []) {
@@ -77,8 +78,9 @@ const TreeNode = memo(function TreeNode({ node, depth, getCatName, activeSlug, o
               : 'text-gray-700 hover:text-[#E31E24]'
           }`}
         >
-          {node.icon && (
-            <span className="shrink-0 text-base leading-none">{node.icon}</span>
+          {/* the icon is either an emoji or an uploaded image path: CategoryIcon renders both */}
+          {(node.icon || node.image) && (
+            <CategoryIcon icon={node.icon} image={node.image} name="" className="h-4 w-4 shrink-0 text-base leading-none" />
           )}
           <span className="truncate">{getCatName(node)}</span>
         </Link>

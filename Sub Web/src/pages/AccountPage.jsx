@@ -72,8 +72,15 @@ const AccountPage = () => {
   const [pwForm, setPwForm] = React.useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [savingPw, setSavingPw] = React.useState(false);
 
-  const handlePrintInvoice = (order) => {
-    window.open(`https://api.sholok.com/api/orders/invoice/${order.orderNumber}`, '_blank');
+  const handlePrintInvoice = async (order) => {
+    const tab = window.open('', '_blank'); // opened before the request, or the browser blocks it
+    try {
+      const { data } = await api.get(`/customer-auth/orders/${order._id}/invoice-link`);
+      if (tab) tab.location.href = data.url; else window.location.assign(data.url);
+    } catch (err) {
+      tab?.close();
+      toast.error(err.response?.data?.message || 'Could not open the invoice. Please try again.');
+    }
   };
   const _oldHandlePrintInvoice = (order) => {
     const win = window.open('', '_blank');
@@ -458,7 +465,7 @@ const AccountPage = () => {
                                     {item.image || item.thumbnail || item.productId?.thumbnail ? (
                                       <img
                                         src={getImageUrl(item.image || item.thumbnail || item.productId?.thumbnail)}
-                                        alt={item.name}
+                                        alt={item.productName || item.name}
                                         className="w-12 h-12 object-contain rounded bg-white border"
                                       />
                                     ) : (
@@ -467,12 +474,19 @@ const AccountPage = () => {
                                       </div>
                                     )}
                                     <div className="flex-1 min-w-0">
-                                      <p className="text-sm font-medium line-clamp-1">{item.name}</p>
+                                      <p className="text-sm font-medium line-clamp-2">{item.productName || item.name}</p>
                                       {item.variant && <p className="text-xs text-muted-foreground">{item.variant}</p>}
                                     </div>
                                     <div className="text-right flex-shrink-0">
-                                      <p className="text-sm font-medium">৳{item.price?.toLocaleString()}</p>
-                                      <p className="text-xs text-muted-foreground">x{item.quantity}</p>
+                                      {Number(item.regularPrice) > Number(item.price) ? (
+                                        <>
+                                          <p className="text-xs text-muted-foreground">Regular: <s>৳{Number(item.regularPrice).toLocaleString()}</s></p>
+                                          <p className="text-sm font-medium">Discounted: ৳{Number(item.price).toLocaleString()}</p>
+                                        </>
+                                      ) : (
+                                        <p className="text-sm font-medium">৳{Number(item.price).toLocaleString()}</p>
+                                      )}
+                                      <p className="text-xs text-muted-foreground">Quantity: {item.quantity}</p>
                                     </div>
                                   </div>
                                 ))}
@@ -480,13 +494,13 @@ const AccountPage = () => {
                             </div>
                           )}
 
-                          {/* Totals */}
+                          {/* Totals: as saved with the order */}
                           <div className="pt-2 border-t space-y-1 text-sm">
-                            {(order.subtotal > 0) && <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>৳{order.subtotal?.toLocaleString()}</span></div>}
-                            {(order.deliveryCharge || order.shipping || 0) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Shipping</span><span>৳{(order.deliveryCharge || order.shipping).toLocaleString()}</span></div>}
-                            {(order.discount || 0) > 0 && <div className="flex justify-between text-green-600"><span>Discount</span><span>-৳{order.discount.toLocaleString()}</span></div>}
+                            <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>৳{Number(order.pricing?.regularSubtotal ?? order.subtotal).toLocaleString()}</span></div>
+                            {Number(order.deliveryCharge || order.shipping) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Delivery Charge</span><span>৳{Number(order.deliveryCharge || order.shipping).toLocaleString()}</span></div>}
+                            {order.pricing?.discountAmount > 0 && <div className="flex justify-between gap-3 text-green-600"><span>{order.pricing.discountLabel}</span><span className="shrink-0">-৳{order.pricing.discountAmount.toLocaleString()}</span></div>}
                             <div className="flex justify-between font-bold text-base border-t pt-1">
-                              <span>Total</span><span>৳{order.total?.toLocaleString()}</span>
+                              <span>Total Amount</span><span>৳{Number(order.total).toLocaleString()}</span>
                             </div>
                           </div>
                         </div>

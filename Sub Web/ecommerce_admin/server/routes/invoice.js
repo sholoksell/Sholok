@@ -1,11 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const { viewerOf, mayView } = require('../lib/invoiceAccess');
+const { orderPricing, usagesFor } = require('../lib/orderPricing');
 const { getDivisionMaps, normalizeAddress, customerDetailsHtml, instructionsHtml, esc } = require('../lib/customerDetails');
 
 router.get('/:orderNumber', async (req, res) => {
   try {
     const { orderNumber } = req.params;
+    res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+    const viewer = viewerOf(req);
+    if (!viewer) return res.status(401).send('<h2 style="font-family:sans-serif;padding:40px">Please sign in to view this invoice. Open it again from My Account → My Orders.</h2>');
 
     const [[order]] = await pool.query(
       `SELECT o.*, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone
@@ -15,7 +20,8 @@ router.get('/:orderNumber', async (req, res) => {
       [orderNumber]
     );
 
-    if (!order) return res.status(404).send('<h2 style="font-family:sans-serif;padding:40px">Order not found</h2>');
+    // another customer's order answers exactly like a missing one
+    if (!order || !mayView(viewer, order)) return res.status(404).send('<h2 style="font-family:sans-serif;padding:40px">Order not found</h2>');
 
     const [items] = await pool.query(
       `SELECT oi.*,
@@ -31,6 +37,10 @@ router.get('/:orderNumber', async (req, res) => {
     );
 
     const fmt = (n) => '৳' + Number(n || 0).toLocaleString('en-BD', { minimumFractionDigits: 0 });
+
+    const pricing = orderPricing(order, items, (await usagesFor([order.id])).get(order.id));
+    const priced = new Map(pricing.items.map(l => [l.id, l]));
+    const discounted = pricing.items.some(l => l.regularPrice > l.price);
 
     const orderDate = new Date(order.created_at);
     const dateStr = orderDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) +
@@ -68,6 +78,7 @@ router.get('/:orderNumber', async (req, res) => {
           </td>
           <td class="sku">${it.sku || '—'}</td>
           <td class="center">${it.quantity}</td>
+          ${discounted ? `<td class="right">${fmt(priced.get(it.id).regularPrice)}</td>` : ''}
           <td class="right">${fmt(_unitPrice)}</td>
           <td class="right bold">${fmt(_lineTotal)}</td>
         </tr>`;
@@ -195,7 +206,8 @@ router.get('/:orderNumber', async (req, res) => {
           <th>Item Description</th>
           <th>SKU</th>
           <th class="center">Qty</th>
-          <th class="right">Unit Price</th>
+          ${discounted ? '<th class="right">Regular Price</th>' : ''}
+          <th class="right">${discounted ? 'Discounted Price' : 'Unit Price'}</th>
           <th class="right">Total</th>
         </tr>
       </thead>
@@ -219,9 +231,9 @@ router.get('/:orderNumber', async (req, res) => {
       </ul>
     </div>
     <div class="totals-box">
-      <div class="totals-row"><span>Subtotal</span><span>${fmt(order.subtotal)}</span></div>
+      <div class="totals-row"><span>Subtotal</span><span>${fmt(pricing.regularSubtotal)}</span></div>
       <div class="totals-row"><span>Delivery Charge</span><span>${fmt(order.delivery_charge || order.shipping)}</span></div>
-      ${Number(order.discount) > 0 ? `<div class="totals-row"><span>Discount</span><span style="color:#ef4444">-${fmt(order.discount)}</span></div>` : ''}
+      ${pricing.discountAmount > 0 ? `<div class="totals-row"><span>${esc(pricing.discountLabel)}</span><span style="color:#ef4444">-${fmt(pricing.discountAmount)}</span></div>` : ''}
       ${Number(order.tax) > 0 ? `<div class="totals-row"><span>Tax</span><span>${fmt(order.tax)}</span></div>` : ''}
       <div class="totals-row grand"><span>Grand Total</span><span>${fmt(order.total)}</span></div>
     </div>
@@ -259,7 +271,7 @@ router.get('/:orderNumber', async (req, res) => {
     res.send(html);
   } catch (err) {
     console.error('Invoice error:', err);
-    res.status(500).send('<h2 style="font-family:sans-serif;padding:40px">Error generating invoice: ' + err.message + '</h2>');
+    res.status(500).send('<h2 style="font-family:sans-serif;padding:40px">The invoice could not be generated. Please try again.</h2>');
   }
 });
 

@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { rememberAdmin } = require('../lib/invoiceAccess');
 
 const authMiddleware = (req, res, next) => {
   try {
@@ -14,6 +15,7 @@ const authMiddleware = (req, res, next) => {
       return res.status(403).json({ message: 'Admin access required' });
     }
     req.admin = decoded;
+    rememberAdmin(req, res, decoded.id);
     next();
   } catch (error) {
     res.status(401).json({ message: 'Token is not valid' });

@@ -1,4 +1,5 @@
 const express = require('express');
+const { priceLines } = require('../lib/discountEngine');
 const { activeDeals, sellingPrice } = require('../lib/flashDeals');
 const router = express.Router();
 const pool = require('../db');
@@ -612,9 +613,14 @@ router.post('/flash-sales/:id/products', authMiddleware, async (req, res) => {
 // GET /api/marketing/flash-sale-products/active - products with flash sale pricing applied
 router.get('/flash-sale-products/active', async (req, res) => {
   try {
-    const products = (await activeDeals()).map(d => ({
+    const deals = await activeDeals();
+    // the price shown is the one checkout will charge (a better discount can beat the flash price)
+    const [rows] = deals.length ? await pool.query(
+      'SELECT id, name, thumbnail, regular_price, sale_price, category_id, brand_id, vendor_id FROM products WHERE id IN (?)', [deals.map(d => d.product_id)]) : [[]];
+    const priced = new Map((await priceLines({ lines: rows.map(product => ({ product, quantity: 1 })), listing: true })).map(l => [l.productId, l.unitPrice]));
+    const products = deals.map(d => ({
       product_id: d.product_id, name: d.name, nameBn: d.name_bn || null, slug: d.slug, thumbnail: d.thumbnail,
-      regular_price: Number(d.regular_price), sale_price: sellingPrice(d), flash_price: d.price,
+      regular_price: Number(d.regular_price), sale_price: sellingPrice(d), flash_price: Math.min(d.price, priced.get(d.product_id) ?? d.price),
       stock: Number(d.stock), flash_sale_quantity: Number(d.flash_sale_quantity) || 0,
       flash_sale_id: d.flash_sale_id, flash_sale_title: d.title, flash_end: d.end_date,
     }));

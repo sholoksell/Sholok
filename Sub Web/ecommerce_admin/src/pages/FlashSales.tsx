@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Plus, Search, Pencil, Trash2, ToggleLeft, ToggleRight,
   ChevronLeft, ChevronRight, CheckCircle2, X, Filter, RotateCcw,
-  Zap, ArrowLeft, Check, Package,
+  Zap, ArrowLeft, Check, Package, Eye,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,13 +13,10 @@ import { Badge } from '@/components/ui/badge';
 import api from '@/lib/axios';
 import { bdInputs, bdIso, formatBd } from '@/lib/bdTime';
 
-const API_BASE = import.meta.env.VITE_API_URL ?? 'https://shopping.admin.sholok.com/admin-api';
-
 function imgUrl(thumb: string | null | undefined): string | null {
   if (!thumb) return null;
   if (/^(https?:|data:|blob:)/i.test(thumb)) return thumb;
-  const clean = thumb.startsWith('/') ? thumb : `/${thumb}`;
-  return `${API_BASE}${clean}`;
+  return thumb.startsWith('/') ? thumb : `/${thumb}`;
 }
 
 interface FlashSale {
@@ -79,6 +76,9 @@ const EMPTY_FORM: FormState = {
 function fmtPrice(n: number) {
   return '৳' + n.toLocaleString('en-BD', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 }
+
+const errorText = (e: unknown, fallback: string) =>
+  (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback;
 
 function saleBadge(sale: FlashSale) {
   const colorMap: Record<string, string> = {
@@ -184,7 +184,7 @@ export default function FlashSales() {
       });
       setSales(data.items ?? []);
       setTotal(data.total ?? 0);
-    } catch { /* ignore */ }
+    } catch (e) { alert(errorText(e, 'Could not load flash sales')); }
     finally { setLoading(false); }
   }, [search, statusFilter, page]);
 
@@ -276,7 +276,7 @@ export default function FlashSales() {
       setActiveView('selectProducts');
       await fetchMeta();
       await fetchProducts(EMPTY_PROD_FILTERS, 1);
-    } catch { /* ignore */ }
+    } catch (e) { alert(errorText(e, 'Could not open this flash sale')); }
   };
 
   const goToConfigure = () => {
@@ -313,8 +313,12 @@ export default function FlashSales() {
     }
 
     form.productConfigs.forEach((cfg, i) => {
+      const product = selectedProductsMap[cfg.productId];
+      const current = product ? Number(product.salePrice || product.regularPrice) : 0;
       if (!cfg.flashSalePrice || Number(cfg.flashSalePrice) <= 0)
         errs[`price_${i}`] = 'Enter a valid flash sale price';
+      else if (current > 0 && Number(cfg.flashSalePrice) >= current)
+        errs[`price_${i}`] = `Must be below the current price ৳${current}`;
       if (!cfg.flashSaleQuantity || Number(cfg.flashSaleQuantity) <= 0)
         errs[`qty_${i}`] = 'Enter a valid quantity';
       if (!cfg.perCustomerLimit || Number(cfg.perCustomerLimit) <= 0)
@@ -376,7 +380,15 @@ export default function FlashSales() {
     try {
       await api.patch(`/flash-sales/${sale.id}/status`, { isActive: !sale.isActive });
       fetchSales();
-    } catch { /* ignore */ }
+    } catch (e) { alert(errorText(e, 'Could not change the status')); }
+  };
+
+  const [viewing, setViewing] = useState<(FlashSale & { products: { id: number; name: string; regularPrice: number; salePrice: number | null; flashSalePrice: number; flashSaleQuantity: number; stock: number }[] }) | null>(null);
+  const openView = async (sale: FlashSale) => {
+    try {
+      const { data } = await api.get(`/flash-sales/${sale.id}`);
+      setViewing(data);
+    } catch (e) { alert(errorText(e, 'Could not load this flash sale')); }
   };
 
   const toggleProduct = (id: number, productData?: ApiProduct) => {
@@ -1134,6 +1146,9 @@ export default function FlashSales() {
                       <button title={sale.isActive ? 'Deactivate' : 'Activate'} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" onClick={() => toggleStatus(sale)}>
                         {sale.isActive ? <ToggleRight className="w-4 h-4 text-green-600" /> : <ToggleLeft className="w-4 h-4" />}
                       </button>
+                      <button title="View details" className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" onClick={() => openView(sale)}>
+                        <Eye className="w-4 h-4" />
+                      </button>
                       <button title="Edit" className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" onClick={() => openEdit(sale)}>
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -1165,6 +1180,30 @@ export default function FlashSales() {
       {activeView === 'configure' && renderConfigure()}
       {activeView === 'review' && renderReview()}
       {activeView === 'success' && renderSuccess()}
+
+      <AlertDialog open={!!viewing} onOpenChange={open => { if (!open) setViewing(null); }}>
+        <AlertDialogContent className="max-w-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{viewing?.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {viewing && `${viewing.status.toUpperCase()} · ${formatBd(viewing.startDate)} → ${formatBd(viewing.endDate)} (Bangladesh time)`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="max-h-[50vh] overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-muted-foreground"><th className="py-1">Product</th><th>Regular</th><th>Flash price</th><th>Qty</th><th>Stock</th></tr></thead>
+              <tbody>
+                {viewing?.products.map(p => (
+                  <tr key={p.id} className="border-t">
+                    <td className="py-1 pr-2">{p.name}</td><td>{fmtPrice(p.regularPrice)}</td><td>{p.flashSalePrice ? fmtPrice(p.flashSalePrice) : '—'}</td><td>{p.flashSaleQuantity}</td><td>{p.stock}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <AlertDialogFooter><AlertDialogCancel>Close</AlertDialogCancel></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
         <AlertDialogContent>

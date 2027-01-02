@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import { useCartStore } from '@/store/cartStore';
 import { discountLabel } from '@/hooks/useCartPricing';
+import { quoteDiscount } from '@/lib/discountSummary';
 import { orderService } from '@/services/orderService';
 import { addressService } from '@/services/addressService';
 import { checkoutService } from '@/services/checkoutService';
@@ -220,11 +221,12 @@ export default function Checkout({ customer }) {
       : quoteLoading ? 'Calculating your delivery charge…'
         : delivery?.message && address.district ? delivery.message : 'Select a valid district to see the delivery estimate.',
   };
-  // every saving in one figure: flash/product discounts already inside the item prices, plus coupon and bundle
-  const totalSavings = (quote?.itemDiscount || 0) + (quote?.discount || 0);
+  // every saving in one line: offer prices already inside the item prices, plus coupon and bundle.
+  // The subtotal shown above it is before all of them, so subtotal - discount + delivery = total.
+  const savings = quoteDiscount(quote);
   const calc = {
-    subtotal: quote ? quote.subtotal : localSubtotal, count, shipping: shipping.fee,
-    discount: quote ? quote.discount : 0, total: quote ? quote.total : localSubtotal,
+    subtotal: quote ? quote.originalSubtotal ?? quote.subtotal : localSubtotal, count, shipping: shipping.fee,
+    total: quote ? quote.total : localSubtotal,
   };
   const coupon = quote?.coupon?.code || null;
   const blockingProblems = (quote?.problems || []).filter((p) => !['ADDRESS_REQUIRED', 'COUPON_INVALID'].includes(p.code));
@@ -345,8 +347,7 @@ export default function Checkout({ customer }) {
         products: selected.map((p) => ({ ...p })), payment,
         subtotal: Number(res.subtotal), shipping: Number(res.deliveryCharge ?? res.shipping), discount: Number(res.discount || 0), total: Number(res.total),
         estimate: estimateText(delivery?.estimatedDays),
-        itemDiscount: quote.itemDiscount || 0,
-        appliedDiscounts: (quote.items || []).flatMap((i) => i.discounts || []),
+        savings: quoteDiscount(quote), originalSubtotal: quote.originalSubtotal ?? Number(res.subtotal),
       });
       selected.forEach((p) => removeProduct(p));
       setAppliedCoupon(''); setCouponInput(''); setCouponMessage('');
@@ -523,14 +524,9 @@ export default function Checkout({ customer }) {
               <section className="panel" data-testid="order-summary">
                 <div className="summary-head"><div><h2>Order Summary</h2><p>{calc.count} items from your cart</p></div><span className="summary-icon"><ShoppingBag /></span></div>
                 <div className="summary-lines" aria-live="polite">
-                  {quote?.itemDiscount > 0 && <>
-                    <div><span>Original price</span><strong data-testid="sum-original">{money(quote.originalSubtotal)}</strong></div>
-                    <div><span>Product discounts</span><strong className="discount" data-testid="sum-item-discount">− {money(quote.itemDiscount)}</strong></div>
-                  </>}
-                  <div><span>Items Total <small>({calc.count} items)</small></span><strong data-testid="sum-subtotal">{money(calc.subtotal)}</strong></div>
+                  <div><span>Subtotal <small>({calc.count} items)</small></span><strong data-testid="sum-subtotal">{money(calc.subtotal)}</strong></div>
                   <div><span>Delivery Charge</span><strong data-testid="sum-delivery">{quoteLoading && selected.length ? '…' : shipping.available && address.district ? money(calc.shipping) : '—'}</strong></div>
-                  <div><span>Discount</span><strong className="discount">− {money(calc.discount)}</strong></div>
-                  {quote?.itemDiscount > 0 && quote?.discount > 0 && <div><span>Total discount</span><strong className="discount">{money(totalSavings)}</strong></div>}
+                  {savings.amount > 0 && <div data-testid="sum-discount"><span>{savings.labels.join(' + ') || 'Discount'}</span><strong className="discount">− {money(savings.amount)}</strong></div>}
                   <div className="total-line"><span>Total</span><strong data-testid="sum-total">{money(calc.total)}</strong></div>
                 </div>
                 <Button variant="checkout" type="submit" disabled={disabledConfirm} className="place-order" data-testid="confirm-order">
@@ -599,11 +595,9 @@ export default function Checkout({ customer }) {
             <h3>Order items</h3>
             {confirmed.products.map((product) => <div className="confirmation-product" key={product.id}><span>{product.name}<small>Qty {product.quantity} · {money(product.price)} each</small></span><strong>{money(product.price * product.quantity)}</strong></div>)}
             <h3>Order summary</h3>
-            {confirmed.itemDiscount > 0 && !confirmed.appliedDiscounts.length && <div><span>Product discounts</span><strong>− {money(confirmed.itemDiscount)}</strong></div>}
-            {confirmed.appliedDiscounts.map((d, i) => <div key={`${d.id}-${i}`}><span>{discountLabel(d)} <small>(included in item prices)</small></span><strong>− {money(d.amount)}</strong></div>)}
-            <div><span>Subtotal</span><strong>{money(confirmed.subtotal)}</strong></div>
+            <div><span>Subtotal</span><strong>{money(confirmed.originalSubtotal)}</strong></div>
             <div><span>Delivery charge</span><strong>{money(confirmed.shipping)}</strong></div>
-            <div><span>Discount</span><strong>− {money(confirmed.discount)}</strong></div>
+            {confirmed.savings.amount > 0 && <div><span>{confirmed.savings.labels.join(' + ') || 'Discount'}</span><strong>− {money(confirmed.savings.amount)}</strong></div>}
             <div className="confirmation-total"><span>Total amount</span><strong>{money(confirmed.total)}</strong></div>
           </div>
           <Button variant="checkout" onClick={() => { setConfirmed(null); }}>Continue Shopping <ArrowRight /></Button>
